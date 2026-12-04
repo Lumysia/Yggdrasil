@@ -1,7 +1,5 @@
 name: Tailscale ACL
 
-# Tests tailscale/acls.hujson on pull requests and applies it to the tailnet on
-# push to main, so the repo file is the only source of the live policy.
 on:
   push:
     branches:
@@ -27,8 +25,6 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      # gitops-pusher keeps the last applied version here, so it refuses to
-      # overwrite a policy that was edited in the admin console since.
       - name: Restore version cache
         uses: actions/cache@v6
         with:

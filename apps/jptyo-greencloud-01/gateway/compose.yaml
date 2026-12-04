@@ -23,7 +23,6 @@ services:
     image: haproxy:lts-alpine
     restart: unless-stopped
     network_mode: host
-    # Root keeps Docker's default NET_BIND_SERVICE capability for ports below 1024.
     user: root
     env_file:
       - stack.env
@@ -35,7 +34,6 @@ services:
     entrypoint:
       - /bin/sh
       - -ec
-    # Turn the comma-separated "key=ip:port" route lists into haproxy map files.
     command:
       - |
         routes_to_map() {

@@ -12,16 +12,12 @@ executions = [
   { execution.type = "RunSync", execution.params.sync = "Sync-Yggdrasil", enabled = true }
 ]
 
-# DeployStackIfChanged compares compose and tracked env files only. A change to a stack's
-# TOML `environment` or to a Komodo variable does not count; deploy that stack by hand.
 [[procedure.config.stage]]
 name = "Deploy changed stacks"
 enabled = true
 executions = [
   { execution.type = "BatchDeployStackIfChanged", execution.params = { pattern = "*", tags = ["deploy"] }, enabled = true }
 ]
-
-##
 
 [[procedure]]
 name = "Redeploy Entry Gateways"
@@ -56,8 +52,6 @@ executions = [
   { execution.type = "DeployStack", execution.params.stack = "uslax-dmit-02-gateway", enabled = true }
 ]
 
-##
-
 [[procedure]]
 name = "Backup Core Database"
 description = "Triggers the Core database backup at the scheduled time."
@@ -70,8 +64,6 @@ enabled = true
 executions = [
   { execution.type = "BackupCoreDatabase", execution.params = {}, enabled = true }
 ]
-
-##
 
 [[procedure]]
 name = "Global Auto Update"
@@ -86,8 +78,6 @@ executions = [
   { execution.type = "GlobalAutoUpdate", execution.params.skip_auto_update = false, enabled = true }
 ]
 
-##
-
 [[procedure]]
 name = "Rotate Server Keys"
 description = "Rotates all currently connected Server keys."
@@ -100,5 +90,3 @@ enabled = true
 executions = [
   { execution.type = "RotateAllServerKeys", execution.params = {}, enabled = true }
 ]
-
-##

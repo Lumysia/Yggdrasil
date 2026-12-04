@@ -1,10 +1,5 @@
 #!/usr/bin/env bash
-# Tests for sakina-access, run as a normal user with stub commands:
-#   - the allow/deny rules of the two helper scripts
-#   - the from list, root's authorized_keys edits (through a symlink), grants and revokes
-#   - the self-update and its timer
-#   - the key lines against a real sshd, when one is found ($SSHD, PATH or /usr/sbin/sshd)
-# shellcheck disable=SC2016 # command lines are single-quoted so they reach the helpers unexpanded
+# shellcheck disable=SC2016
 set -u
 
 here=$(cd "$(dirname "$0")" && pwd)
@@ -16,12 +11,10 @@ pass=0 fail=0
 ok()  { pass=$((pass + 1)); }
 bad() { fail=$((fail + 1)); echo "FAIL: $*"; }
 not() { ! "$@"; }
-check() { # check <description> <command...>
+check() {
   local d=$1; shift
   if "$@"; then ok; else bad "$d"; fi
 }
-
-# ---------------------------------------------------------------- helper scripts
 
 hbin=$work/helper-bin
 mkdir -p "$hbin"
@@ -35,22 +28,22 @@ chmod +x "$hbin"/*
 for c in realpath xargs printf; do ln -s "$(type -P "$c")" "$hbin/$c"; done
 
 sudo_rule=$work/sudo-rule
-helper() { # helper <writer function> <output file>: the helper with the stub PATH
+helper() {
   bash -c 'source "$1"; "$2"' _ "$script" "$1" |
     sed -e "s|^export PATH=[^ ]*|export PATH=$hbin|" -e "s|/etc/sudoers.d/sakina-ro|$sudo_rule|" > "$2"
 }
 helper write_ro_cmd "$work/sakina-ro"
 helper write_priv_cmd "$work/sakina-ro-priv"
 
-run_ssh() { # run_ssh <helper> <command line>: prints output, returns the exit code
+run_ssh() {
   (cd "$work" && SSH_ORIGINAL_COMMAND=$2 bash "$work/$1" 2>&1)
 }
-allow() { # allow <helper> <command line> <expected output>
+allow() {
   local out rc
   out=$(run_ssh "$1" "$2"); rc=$?
   if [ $rc -eq 0 ] && [ "$out" = "$3" ]; then ok; else bad "$1 should run [$2] as [$3], got rc=$rc [$out]"; fi
 }
-deny() { # deny <helper> <command line>
+deny() {
   local out rc
   out=$(run_ssh "$1" "$2"); rc=$?
   if [ $rc -eq 2 ] && [[ $out != *RAN* ]]; then ok; else bad "$1 should refuse [$2], got rc=$rc [$out]"; fi
@@ -183,8 +176,6 @@ check "sakina-ro-priv takes its command as arguments (the sudo route)" [ "$out" 
 out=$(bash "$work/sakina-ro-priv" docker exec web sh 2>&1); rc=$?
 check "sakina-ro-priv refuses through the sudo route too" [ $rc -eq 2 ]
 
-# ---------------------------------------------------------------- main script
-
 sbin=$work/bin
 mkdir -p "$sbin"
 calls=$work/calls
@@ -194,7 +185,6 @@ cat > "$sbin/sshd" <<'EOF'
 EOF
 cat > "$sbin/install" <<'EOF'
 #!/bin/sh
-# drop the owner and group, which need root
 n=0
 for a in "$@"; do
   shift
@@ -219,7 +209,7 @@ priv_blob=$(sed -n "s/^PRIV_KEY='\(.*\)'$/\1/p" "$script")
 root_blob=$(sed -n "s/^ROOT_KEY='\(.*\)'$/\1/p" "$script")
 other_key='ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOtherOtherOtherOtherOtherOtherOtherOther admin@laptop'
 
-fresh() { # a new fake host: root's authorized_keys is a symlink, like on Proxmox
+fresh() {
   h=$work/host
   rm -rf "$h"; : > "$calls"
   mkdir -p "$h/root/.ssh" "$h/pve/priv" "$h/home/sakina/.ssh" "$h/units" "$h/run" "$h/sbin"
@@ -228,7 +218,6 @@ fresh() { # a new fake host: root's authorized_keys is a symlink, like on Proxmo
   printf '@includedir /etc/sudoers.d\n' > "$h/sudoers"
 }
 
-# Runs the given shell code with the script's functions loaded and paths pointed at the fake host.
 in_script() {
   PATH="$sbin:$PATH" bash -c '
     source "$1"; set +e
@@ -242,7 +231,6 @@ keys() { cat "$h/pve/priv/authorized_keys"; }
 count() { grep -c -F -- "$1" "$h/pve/priv/authorized_keys"; }
 still_link() { [ -L "$h/root/.ssh/authorized_keys" ]; }
 
-# from list
 fresh
 out=$(in_script 'load_from "192.0.2.1, 198.51.100.0/24
 2001:db8::/32"; echo "$FROM"; cat "$FROM_FILE"')
@@ -256,7 +244,6 @@ check "and writes no list" [ ! -e "$h/conf/from" ]
 in_script 'load_from "192.0.2.1\",command=\"/bin/sh"' >/dev/null 2>&1
 check "a list that could break out of from=\"...\" is refused" [ $? -ne 0 ]
 
-# migration from an install that had the list built in
 fresh
 printf 'restrict,from="192.0.2.7,198.51.100.9",command="/usr/local/sbin/sakina-ro" %s sakina-cat-readonly\n' "$ro_blob" > "$h/home/sakina/.ssh/authorized_keys"
 out=$(in_script 'load_from; echo "$FROM"; cat "$FROM_FILE"')
@@ -266,7 +253,6 @@ printf '%s\nrestrict,from="192.0.2.8",command="/usr/local/sbin/sakina-ro-priv" %
 out=$(in_script 'load_from; echo "$FROM"')
 check "the list is taken over from the old priv line in root's keys" [ "$out" = "192.0.2.8" ]
 
-# root's key file: priv key, grants, revokes
 fresh
 printf '%s\nrestrict,from="192.0.2.8",command="/usr/local/sbin/sakina-ro-priv" %s sakina-cat-priv\nfrom="192.0.2.8",expiry-time="203001010000Z",command="/usr/local/sbin/sakina-root-session" %s sakina-cat-root-temp' \
   "$other_key" "$priv_blob" "$root_blob" > "$h/pve/priv/authorized_keys"
@@ -294,7 +280,6 @@ in_script 'FROM=192.0.2.9; append_root_key "$(root_line 202001010000)"'
 check "an expired grant is not active" in_script '! root_active'
 check "an expired grant still reports its stamp" [ "$(in_script root_expiry)" = 202001010000 ]
 
-# PermitRootLogin no
 fresh
 export STUB_PERMIT_ROOT=no
 in_script 'FROM=192.0.2.9; grant_root 2' >/dev/null 2>&1
@@ -310,7 +295,6 @@ in_script 'FROM=192.0.2.9; install_priv_access' 2>/dev/null
 check "no sudo rule when sudoers has no drop-in directory" [ ! -e "$h/sudoers.d/sakina-ro" ]
 unset STUB_PERMIT_ROOT
 
-# update timer
 fresh
 in_script 'install_update_timer'
 check "update service is written" grep -q "^ExecStart=$h/sbin/sakina-access update$" "$h/units/sakina-access-update.service"
@@ -324,8 +308,7 @@ touch "$h/NIXOS"
 in_script 'install_update_timer'
 check "no unit files on NixOS" [ -z "$(ls "$h/units")" ]
 
-# self-update
-version() { # version <file> <name> [exit code of its install]
+version() {
   printf '#!/usr/bin/env bash\n%s\necho "%s $*" >> "%s"\nexit %s\n' \
     "$(sed -n 2p "$script")" "$2" "$calls" "${3:-0}" > "$1"
 }
@@ -355,8 +338,6 @@ version "$work/new" NEW 1
 STUB_DOWNLOAD=$work/new in_script 'update_self' >/dev/null 2>&1
 check "a new version whose install fails is rolled back" cmp -s "$h/sbin/sakina-access" "$work/old"
 check "and the old version's install runs again" grep -q "^OLD install$" "$calls"
-
-# ---------------------------------------------------------------- real sshd
 
 sshd_bin=${SSHD:-$(command -v sshd || echo /usr/sbin/sshd)}
 if [ -x "$sshd_bin" ]; then

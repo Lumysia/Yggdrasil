@@ -3,7 +3,6 @@ name = "Komodo Ntfy"
 [alerter.config]
 enabled = true
 endpoint.type = "Ntfy"
-# Full topic URL, kept in a secret Komodo variable because this repo is public.
 endpoint.params.url = "[[COMMON_KOMODO_NTFY_URL]]"
 alert_types = [
   "ServerUnreachable",
@@ -14,5 +13,3 @@ alert_types = [
   "ProcedureFailed",
   "ActionFailed"
 ]
-
-##

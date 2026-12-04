@@ -60,9 +60,6 @@ configs:
     content: |
       container:
         docker_host: automount
-  # Inline because Komodo Periphery runs compose inside its own container, so a
-  # relative bind mount would point at a path that doesn't exist on the host.
-  # "$$" is a literal "$" for compose.
   start_sh:
     content: |
       #!/bin/sh
@@ -93,8 +90,6 @@ configs:
       for l in $$labels; do set -- "$$@" --label "$$l"; done
       IFS=$$old_ifs
 
-      # Each runner polls once at start and then every interval. Starting them a little
-      # apart spreads the four polls across the interval instead of all at once.
       sleep "$${FORGEJO_RUNNER_START_DELAY:-0}"
 
       # Run from / so the daemon doesn't also load ./.runner, which would conflict with the flags.

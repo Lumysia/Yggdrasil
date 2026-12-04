@@ -32,7 +32,6 @@ networks:
     external: true
 
 configs:
-  # BlueMap only downloads the Minecraft client assets after the EULA is accepted here.
   bluemap_core:
     content: |
       accept-download: true

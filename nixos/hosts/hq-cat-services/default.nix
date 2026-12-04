@@ -13,7 +13,6 @@ in
 
   time.timeZone = "America/Toronto";
 
-  # Seafile garbage collection (runs inside the Komodo-managed seafile container).
   systemd.services.seafile-gc = {
     description = "Seafile garbage collection";
     serviceConfig.Type = "oneshot";

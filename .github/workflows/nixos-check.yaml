@@ -16,7 +16,6 @@ permissions:
   contents: read
 
 jobs:
-  # Evaluates every nixosConfigurations.<host> toplevel.
   check-flake:
     runs-on: ubuntu-latest
     outputs:
@@ -34,7 +33,6 @@ jobs:
         run: |
           echo "servers=$(nix eval --json .#nixosConfigurations --apply builtins.attrNames)" >> "$GITHUB_OUTPUT"
 
-  # Builds the server hosts, catching compile failures that evaluation can't see.
   build-servers:
     needs: check-flake
     runs-on: ubuntu-latest

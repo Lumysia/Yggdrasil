@@ -1,6 +1,5 @@
 [[stack]]
 name = "hq-cat-core-dns"
-# Not tagged deploy: stopped for now; deploy by hand.
 tags = ["origin", "service"]
 [stack.config]
 server = "hq-cat-core"
@@ -9,8 +8,6 @@ linked_repo = "GitHub-Yggdrasil"
 run_directory = "apps/hq-cat-core/dns"
 additional_env_files = ["stack.env"]
 extra_args = ["--remove-orphans"]
-
-##
 
 [[stack]]
 name = "hq-cat-core-gateway"
@@ -31,5 +28,3 @@ COMMON_DOMAIN_AUTH=[[COMMON_DOMAIN_AUTH]]
 HQCAT_CORE_MAXMIND_LICENSE_KEY=[[HQCAT_CORE_MAXMIND_LICENSE_KEY]]
 ENCRYPTION_KEY=[[HQCAT_CORE_POCKETID_ENCRYPTION_KEY]]
 """
-
-##

@@ -1,4 +1,3 @@
-# Shared by every service that joins the media network and reads stack.env.
 x-media-app: &media-app
   restart: unless-stopped
   networks:
@@ -92,8 +91,6 @@ services:
     volumes:
       - ${APPDATA_PATH}/gluetun:/gluetun
       - /tmp/gluetun:/tmp/gluetun
-    # Image default allows ~25s; a failed first OpenVPN handshake retries after ~35s,
-    # which marked gluetun unhealthy and blocked qbittorrent's depends_on.
     healthcheck:
       test: ["CMD-SHELL", "/gluetun-entrypoint healthcheck"]
       interval: 5s
@@ -150,11 +147,8 @@ services:
       - ${APPDATA_PATH}/peerbanhelper:/app/data
       - /tmp/peerbanhelper:/tmp
     environment:
-      # oauth2-proxy already guards /pbh, so skip PBH's own token prompt.
       PBH_WEB_REQUIRELOGIN: "false"
     extra_hosts:
-      # Keep license checks local: api.pbh-btn.com serves only the online
-      # revoke check and license download. BTN rules use other hosts.
       - "api.pbh-btn.com:0.0.0.0"
 
   bazarr:
@@ -217,7 +211,6 @@ networks:
     external: true
 
 configs:
-  # Settings live here instead of a Komodo pre_deploy step. "$$" is a literal "$" for compose.
   qbittorrent_conf:
     content: |
       [Application]
@@ -290,8 +283,6 @@ configs:
   qbittorrent_init:
     content: |
       #!/bin/bash
-      # Applies the repo's qBittorrent settings on every start, keeping the listen
-      # port that qbit-gluetun-sync sets from the VPN's forwarded port.
       conf=/config/qBittorrent/qBittorrent.conf
       port=$$(sed -n 's/^Session\\Port=//p' "$$conf" 2>/dev/null | head -n 1)
       mkdir -p /config/qBittorrent

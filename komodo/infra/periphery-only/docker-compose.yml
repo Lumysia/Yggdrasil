@@ -1,13 +1,8 @@
-# Started by hand with ./komodo-infra-mgnt.sh on each host; Komodo does not deploy this.
-# periphery-tailscale/docker-compose.yml extends both services below.
 services:
   periphery:
     image: ghcr.io/moghtech/komodo-periphery:${COMPOSE_KOMODO_IMAGE_TAG:-2}
     init: true
     restart: always
-    # Periphery itself uses under 30 MB; deploys add docker compose and git runs
-    # plus page cache (up to ~190 MiB seen). The cap keeps a runaway Periphery
-    # from taking the whole host down.
     mem_limit: 512m
     logging:
       driver: json-file
@@ -27,7 +22,6 @@ services:
       PERIPHERY_CORE_PUBLIC_KEYS: MCowBQYDK2VuAyEAMnQVnJN2WVoWyyWbaA8R8wzvon/XJ2cYQzvpb7S14TU=
       PERIPHERY_SSL_ENABLED: true
       PERIPHERY_DISABLE_TERMINALS: false
-      # komodo-infra-mgnt.sh adds /data when it is its own filesystem.
       PERIPHERY_INCLUDE_DISK_MOUNTS: ${PERIPHERY_INCLUDE_DISK_MOUNTS:-/etc/hostname}
       PERIPHERY_LOGGING_PRETTY: false
       PERIPHERY_PRETTY_STARTUP_CONFIG: false

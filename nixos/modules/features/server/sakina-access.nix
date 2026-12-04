@@ -7,8 +7,6 @@ in
   options.features.server.sakinaAccess.enable =
     lib.mkEnableOption "daily self-update of scripts/sakina-access on hosts where it is installed";
 
-  # The script is installed by hand (see its header). /etc/systemd/system is managed here,
-  # so the update timer it writes on other distributions is declared instead.
   config = lib.mkIf config.features.server.sakinaAccess.enable {
     systemd.services.sakina-access-update = {
       description = "Update sakina-access from the Yggdrasil repo";

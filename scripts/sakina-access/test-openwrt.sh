@@ -1,13 +1,5 @@
 #!/bin/sh
-# Tests for sakina-access-openwrt, run under BusyBox as a normal user with stub commands:
-#   - the allow/deny rules, secret masking and source check of the sakina-ssh helper
-#   - install, grants, revokes, cron, sysupgrade.conf and remove on a scratch root
-#   - the self-update
-#   - the key lines against a real dropbear, when one is found ($DROPBEAR or PATH, with
-#     dropbearkey next to it)
-# Needs busybox ($BUSYBOX or PATH); re-runs itself in `busybox sh` with only BusyBox applets
-# and the stubs on PATH, like on the router.
-# shellcheck disable=SC2016 # command lines are single-quoted so they reach the helper unexpanded
+# shellcheck disable=SC2016
 set -u
 
 here=$(cd "$(dirname "$0")" && pwd)
@@ -37,7 +29,7 @@ trap 'rm -rf "$work" "$FARM"' EXIT
 pass=0 fail=0
 ok()  { pass=$((pass + 1)); }
 bad() { fail=$((fail + 1)); echo "FAIL: $*"; }
-check() { # check <description> <command...>
+check() {
   d=$1; shift
   if "$@"; then ok; else bad "$d"; fi
 }
@@ -46,8 +38,6 @@ has() { grep -qF -- "$2" "$1"; }
 
 nl='
 '
-
-# ---------------------------------------------------------------- helper
 
 hstub=$work/helper-bin
 mkdir -p "$hstub" "$work/run"
@@ -63,7 +53,6 @@ EOF
 cp "$hstub/ubus" "$hstub/uci"; sed -i 's/RAN ubus/RAN uci/' "$hstub/uci"
 printf '#!%s/sh\n' "$FARM" > "$hstub/logger"
 printf '#!%s/sh\necho "${STUB_UID:-1000}"\n' "$FARM" > "$hstub/id"
-# The root session's expiry check needs the real date.
 rm -f "$hstub/date"
 chmod +x "$hstub"/*
 
@@ -74,21 +63,20 @@ sed -e "s|^export PATH=.*|export PATH=$hstub:$FARM|" -e "s|^FROM_FILE=.*|FROM_FI
   -e "s|^RUN_DIR=.*|RUN_DIR=$work/run|" -e "s|/bin/ash|$FARM/ash|g" "$work/helper.orig" > "$work/sakina-ssh"
 
 client='192.0.2.10 40000 22'
-run_ssh() { # run_ssh <command line> [helper args...]: prints output, returns the exit code
+run_ssh() {
   l=$1; shift
   (cd "$work" && SSH_CLIENT=$client SSH_ORIGINAL_COMMAND=$l sh "$work/sakina-ssh" "$@" 2>&1)
 }
-allow() { # allow <command line> <expected output>
+allow() {
   out=$(run_ssh "$1"); rc=$?
   if [ $rc -eq 0 ] && [ "$out" = "$2" ]; then ok; else bad "should run [$1] as [$2], got rc=$rc [$out]"; fi
 }
-deny() { # deny <command line>
+deny() {
   out=$(run_ssh "$1"); rc=$?
   case $out in *RAN*) rc=99 ;; esac
   if [ $rc -eq 2 ]; then ok; else bad "should refuse [$1], got rc=$rc [$out]"; fi
 }
 
-# read-only key (not root)
 export STUB_UID=1000
 allow 'ubus call system board' 'RAN ubus call system board'
 allow 'ubus call network.interface.wan status' 'RAN ubus call network.interface.wan status'
@@ -223,7 +211,6 @@ out=$(run_ssh 'help'); rc=$?
 check "help lists the ubus read methods" [ $rc -eq 0 ]
 case $out in *"network.interface.* status"*) ok ;; *) bad "help lacks the ubus list" ;; esac
 
-# priv key (root)
 export STUB_UID=0
 allow 'wg show' 'RAN wg show'
 allow 'wg show wg0 latest-handshakes' 'RAN wg show wg0 latest-handshakes'
@@ -248,7 +235,6 @@ deny  'grep x /proc/meminfo'
 deny  'apk add x'
 export STUB_UID=1000
 
-# secret masking
 cat > "$work/uci.out" <<'EOF'
 wireless.default_radio0=wifi-iface
 wireless.default_radio0.ssid='Home'
@@ -327,8 +313,7 @@ if [ -n "$PYTHON" ]; then
   check "the masked reply is still JSON" [ $? -eq 0 ]
 fi
 
-# source check
-from_case() { # from_case <list> <client address> <expected: yes|no>
+from_case() {
   echo "$1" > "$from_file"
   out=$(client="$2 40000 22" run_ssh uptime); rc=$?
   if [ "$3" = yes ]; then got=$([ $rc -eq 0 ] && echo yes || echo no); else got=$([ $rc -eq 2 ] && echo no || echo yes); fi
@@ -368,7 +353,6 @@ out=$(run_ssh uptime); rc=$?
 check "a missing from list refuses everything [$rc]" [ $rc -eq 2 ]
 mv "$from_file.x" "$from_file"
 
-# temporary root session
 future=$(date -u -d "@$(( $(date +%s) + 3600 ))" +%Y%m%d%H%M)
 past=$(date -u -d "@$(( $(date +%s) - 60 ))" +%Y%m%d%H%M)
 export STUB_UID=0
@@ -384,8 +368,6 @@ check "root session from outside the list is refused [$rc]" [ $rc -eq 2 ]
 export STUB_UID=1000
 out=$(run_ssh 'echo hi' root "$future"); rc=$?
 check "root session as a normal user is refused [$rc]" [ $rc -eq 2 ]
-
-# ---------------------------------------------------------------- main script
 
 mstub=$work/main-bin
 mkdir -p "$mstub"
@@ -412,7 +394,7 @@ priv_blob=$(sed -n "s/^PRIV_KEY='ssh-ed25519 \(.*\)'$/\1/p" "$script")
 root_blob=$(sed -n "s/^ROOT_KEY='ssh-ed25519 \(.*\)'$/\1/p" "$script")
 other_key='ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOtherOtherOtherOtherOtherOtherOtherOther admin@laptop'
 
-fresh() { # a new fake router
+fresh() {
   h=$work/host
   rm -rf "$h"; : > "$calls"
   mkdir -p "$h/etc/dropbear" "$h/etc/crontabs" "$h/etc/init.d" "$h/usr/sbin" "$h/usr/share/acl.d" "$h/var/run"
@@ -426,14 +408,13 @@ fresh() { # a new fake router
   printf '#!%s/sh\necho "cron $*" >> "%s"\n' "$FARM" "$calls" > "$h/etc/init.d/cron"
   chmod +x "$h/etc/init.d/cron"
 }
-sa() { # sa <args...>: runs the script on the fake router
+sa() {
   SAKINA_ACCESS_ROOT=$h PATH="$mstub:$FARM" sh "$h/sakina-access-openwrt" "$@"
 }
 stage() { cp "$script" "$h/sakina-access-openwrt"; }
 keys() { cat "$h/etc/dropbear/authorized_keys"; }
 count() { grep -c -F -- "$1" "$h/etc/dropbear/authorized_keys"; }
 
-# from list
 fresh; stage
 sa install >/dev/null 2>&1
 check "install without a list is refused" [ $? -ne 0 ]
@@ -443,7 +424,6 @@ check "a list that could break out of the file is refused" [ $? -ne 0 ]
 sa install --from '192.0.2.1 $(id)' >/dev/null 2>&1
 check "a list with shell characters is refused" [ $? -ne 0 ]
 
-# install
 fresh; stage
 printf 'restrict %s\n%s\n' "ssh-ed25519 $priv_blob old" "ssh-ed25519 $root_blob stale-unrestricted" >> "$h/etc/dropbear/authorized_keys"
 out=$(sa install --from "192.0.2.1, 198.51.100.0/24
@@ -485,7 +465,6 @@ check "reinstall adds no sysupgrade lines" cmp -s "$h/etc/sysupgrade.conf" "$wor
 check "reinstall restarts nothing" not grep -q -e '^cron' -e '^killall' "$calls"
 check "reinstall leaves root's key file alone" [ -z "$(find "$h/etc/dropbear/authorized_keys" -newer "$work/keys.before")" ]
 
-# grant, toggle, expiry
 : > "$calls"
 before=$(date +%s)
 out=$(sa 3 2>&1); rc=$?
@@ -506,7 +485,6 @@ case $out in *"Root: on, expires"*) ok ;; *) bad "status after grant: $out" ;; e
 sa 5 >/dev/null 2>&1
 check "a second grant replaces the first" [ "$(count sakina-access-root-temp)" -eq 1 ] && [ "$(grep -c sakina-access-expire "$h/etc/crontabs/root")" -eq 1 ]
 
-# a live root session: the helper's process and a child of it
 mkdir -p "$work/sess" "$h/var/run/sakina-access"
 printf 'sleep 300 &\nwait\n' > "$work/sess/sakina-ssh"
 sh "$work/sess/sakina-ssh" &
@@ -534,14 +512,12 @@ printf 'no-port-forwarding,no-agent-forwarding,no-X11-forwarding,command="/usr/s
 sa install >/dev/null 2>&1
 check "install clears an expired grant whose revoke was missed" [ "$(count root-temp)" -eq 0 ]
 
-# RootLogin off
 fresh; stage
 STUB_ROOTLOGIN=0 sa install --from 192.0.2.1 >/dev/null 2>&1
 check "with RootLogin off there is no priv line" [ "$(count sakina-access)" -eq 0 ]
 STUB_ROOTLOGIN=off sa 2 >/dev/null 2>&1
 check "and no temporary root" [ $? -ne 0 ] && [ "$(count sakina-access)" -eq 0 ]
 
-# remove
 fresh; stage
 echo '0 5 * * * /usr/bin/other-job' > "$h/etc/crontabs/root"
 cp "$h/etc/sysupgrade.conf" "$work/sysupgrade.orig"
@@ -567,9 +543,7 @@ sa install --from 192.0.2.1 >/dev/null 2>&1
 sa remove >/dev/null 2>&1
 check "a crontab with only our line is removed" [ ! -e "$h/etc/crontabs/root" ]
 
-# ---------------------------------------------------------------- self-update
-
-version() { # version <file> <name> [exit code of its install]
+version() {
   printf '#!/bin/sh\n%s\necho "%s $*" >> "%s"\nexit %s\n' "$(sed -n 2p "$script")" "$2" "$calls" "${3:-0}" > "$1"
 }
 fresh; stage
@@ -610,10 +584,7 @@ cp "$script" "$work/real"
 STUB_DOWNLOAD=$work/real upd >/dev/null 2>&1
 check "the real script passes the update checks and installs" [ $? -eq 0 ] && cmp -s "$h/usr/sbin/sakina-access" "$script"
 
-# ---------------------------------------------------------------- real dropbear
-
 if [ -n "$DB" ] && [ -x "$DB" ] && [ -n "$SSH_BIN" ] && [ -n "$KEYGEN" ]; then
-  # dropbear refuses an authorized_keys file below a world-writable directory such as /tmp.
   s=$(mktemp -d "$HOME/.sakina-access-test.XXXXXX")
   trap 'rm -rf "$work" "$FARM" "$s"' EXIT
   for k in ro priv root expired; do "$KEYGEN" -q -t ed25519 -N '' -C "$k" -f "$s/$k"; done
@@ -625,7 +596,6 @@ if [ -n "$DB" ] && [ -x "$DB" ] && [ -n "$SSH_BIN" ] && [ -n "$KEYGEN" ]; then
   sed -e "s|^FROM_FILE=.*|FROM_FILE=$s/from-other|" "$s/ro-helper" > "$s/other-helper"
   echo '192.0.2.1' > "$s/from-other"
 
-  # The key lines exactly as the script writes them, with test keys and helper paths.
   fresh; stage
   sa install --from 192.0.2.1 >/dev/null 2>&1
   sa 1 >/dev/null 2>&1
@@ -667,7 +637,6 @@ if [ -n "$DB" ] && [ -x "$DB" ] && [ -n "$SSH_BIN" ] && [ -n "$KEYGEN" ]; then
   check "dropbear: restrict blocks forwarding [$rc]" [ $rc -ne 0 ]
   out=$(printf 'SSH-2.0-x\n' | over_ssh root x -W 127.0.0.1:"$port" | head -c 7); rc=$?
   check "dropbear: no forwarding on the root key [$out]" [ "$out" != "SSH-2.0" ]
-  # dropbear does not know from= and refuses the whole line, which is why the helper checks.
   printf 'from="127.0.0.1",command="%s sh %s/ro-helper" ssh-ed25519 %s from-test\n' "$BB" "$s" "$(pub ro)" > "$s/authorized_keys"
   over_ssh ro uptime >/dev/null; rc=$?
   check "dropbear: a from= option makes it refuse the key [$rc]" [ $rc -eq 255 ]

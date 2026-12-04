@@ -69,7 +69,6 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
-      # seafevents checks SeaSearch once at startup and leaves indexing off if it isn't up yet.
       seasearch:
         condition: service_started
     networks:

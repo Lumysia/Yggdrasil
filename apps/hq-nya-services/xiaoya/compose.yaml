@@ -5,8 +5,6 @@ services:
     networks:
       - default
       - shared_xiaoya_net
-    # ports:
-    #   - 5678:5678
     dns:
       - 8.8.8.8
       - 1.1.1.1
@@ -32,9 +30,6 @@ services:
       - ${APPDATA_PATH}/xiaoya/config:/media/config
       - ${MEDIA_PATH}/xiaoya/cache:/media/config/cache
       - ${MEDIA_PATH}/xiaoya/meta:/media/temp
-    # tmpfs:
-    #   - /media/config/cache
-    #   - /media/temp
     depends_on:
       - xiaoya
     env_file:

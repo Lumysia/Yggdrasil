@@ -24,8 +24,6 @@ OAUTH2_PROXY_CLIENT_SECRET=[[COMMON_OAUTH2_CLIENT_SECRET]]
 OAUTH2_PROXY_COOKIE_SECRET=[[COMMON_OAUTH2_COOKIE_SECRET]]
 """
 
-##
-
 [[stack]]
 name = "hq-cat-services-magpie"
 tags = ["origin", "service", "deploy"]
@@ -46,8 +44,6 @@ COMMON_DOMAIN_A=[[COMMON_DOMAIN_A]]
 MAGPIE_WEB_KEY=[[HQCAT_SERVICES_MAGPIE_WEB_KEY]]
 """
 
-##
-
 [[stack]]
 name = "hq-cat-services-forgejo"
 tags = ["origin", "service", "deploy"]
@@ -66,16 +62,12 @@ EMAIL_SMTP_USERNAME=[[COMMON_SMTP_01_SERVER_USERNAME]]
 EMAIL_SMTP_PASSWORD=[[COMMON_SMTP_01_SERVER_PASSWORD]]
 """
 
-##
-
 [[stack]]
 name = "hq-cat-services-seafile"
 tags = ["origin", "service", "deploy"]
 [stack.config]
 server = "hq-cat-services"
 auto_update = true
-# The sdoc, notification, metadata, search and AI images track the Seafile server release;
-# update them together.
 auto_update_all_services = true
 linked_repo = "GitHub-Yggdrasil"
 run_directory = "apps/hq-cat-services/seafile"
@@ -92,8 +84,6 @@ REDIS_PASSWORD=[[HQCAT_SERVICES_SFREDIS_PASSWORD]]
 SEAFILE_MYSQL_DB_PASSWORD=[[HQCAT_SERVICES_SFDB_PASSWORD]]
 ONLYOFFICE_JWT_SECRET=[[HQCAT_SERVICES_SFOFFICE_JWT_SECRET]]
 """
-
-##
 
 [[stack]]
 name = "hq-cat-services-remnawave"
@@ -113,8 +103,6 @@ METRICS_PASS=[[HQCAT_SERVICES_REMNAWAVE_METRICS_PASS]]
 SUBSCRIPTION_PAGE_API_TOKEN=[[HQCAT_SERVICES_REMNAWAVE_SUBSCRIPTION_PAGE_API_TOKEN]]
 """
 
-##
-
 [[stack]]
 name = "hq-cat-services-openlist"
 tags = ["origin", "service", "deploy"]
@@ -128,8 +116,6 @@ extra_args = ["--remove-orphans"]
 environment = """
 COMMON_DOMAIN_B=[[COMMON_DOMAIN_B]]
 """
-
-##
 
 [[stack]]
 name = "hq-cat-services-stalwart"
@@ -164,8 +150,6 @@ EMAIL_SMTP_HOST=[[COMMON_SMTP_01_SERVER_ADDRESS]]
 EMAIL_SMTP_USERNAME=[[COMMON_SMTP_01_SERVER_USERNAME]]
 EMAIL_SMTP_PASSWORD=[[COMMON_SMTP_01_SERVER_PASSWORD]]
 """
-
-##
 
 [[stack]]
 name = "hq-cat-services-dawarich"

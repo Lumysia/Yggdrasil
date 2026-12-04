@@ -24,17 +24,12 @@ OAUTH2_PROXY_CLIENT_SECRET=[[COMMON_OAUTH2_CLIENT_SECRET]]
 OAUTH2_PROXY_COOKIE_SECRET=[[COMMON_OAUTH2_COOKIE_SECRET]]
 """
 
-##
-
 [[stack]]
 name = "camtr-ovh-01-media"
-# Not tagged deploy: repo changes to this stack are deployed by hand.
 tags = ["origin", "service"]
 [stack.config]
 server = "camtr-ovh-01"
 auto_update = true
-# qbittorrent shares gluetun's network namespace (network_mode: service:gluetun),
-# so it has to be recreated whenever gluetun is: update and redeploy the stack as a whole.
 auto_update_all_services = true
 destroy_before_deploy = true
 linked_repo = "GitHub-Yggdrasil"
@@ -44,8 +39,6 @@ pre_deploy.command = '''
 appdata_path=/data/appdata
 media_path=/data/media
 
-# Create and own only the directories this stack needs, not their contents:
-# the containers run as 1000:1000 and keep their own files owned that way.
 media_dirs="$media_path $media_path/downloads $media_path/downloads/qbittorrent
   $media_path/downloads/qbittorrent/incomplete $media_path/movies
   $media_path/tvshows $media_path/youtube"
@@ -62,19 +55,14 @@ environment = """
 COMMON_DOMAIN_A=[[COMMON_DOMAIN_A]]
 OPENVPN_USER=[[CAMTROVH01_PIA_USERNAME]]
 OPENVPN_PASSWORD=[[CAMTROVH01_PIA_PASSWORD]]
-# PLEX_CLAIM is only needed for first-time Plex server claim.
 """
-
-##
 
 [[stack]]
 name = "camtr-ovh-01-alacarte"
-# Not tagged deploy: repo changes to this stack are deployed by hand.
 tags = ["origin", "service"]
 [stack.config]
 server = "camtr-ovh-01"
 auto_update = true
-# alacarte-web depends on alacarte-wrapper; update and redeploy both together.
 auto_update_all_services = true
 linked_repo = "GitHub-Yggdrasil"
 run_directory = "apps/camtr-ovh-01/alacarte"
@@ -93,5 +81,3 @@ pre_deploy.shell_mode = true
 environment = """
 COMMON_DOMAIN_A=[[COMMON_DOMAIN_A]]
 """
-
-##
