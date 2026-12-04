@@ -1,10 +1,6 @@
 #!/bin/sh
 # sakina-access-openwrt: give Sakina access to this OpenWrt router, or take it back.
-#
-# Run as root on OpenWrt (BusyBox ash, dropbear, ubus, crond).
-#
 #   sakina-access install --from LIST   first install; LIST is the addresses Sakina may connect
-#                                       from (comma-separated IPs, CIDRs, * ? patterns, !negations)
 #   sakina-access install               install or refresh the read-only access, no root
 #   sakina-access                       toggle temporary root: grant for 4 hours, or revoke
 #   sakina-access <hours>               grant temporary root for <hours> (1-72)
@@ -13,22 +9,6 @@
 #   sakina-access update                install the latest version from the repo if it changed
 #   sakina-access remove                remove everything, this script included
 #   sakina-access show                  print the helper and ubus ACL this installs, for review
-#
-# First install, from a file so the script can keep a copy of itself:
-#   uclient-fetch -q -O /tmp/sakina-access https://raw.githubusercontent.com/Lumysia/Yggdrasil/main/scripts/sakina-access/sakina-access-openwrt
-#   sh /tmp/sakina-access install --from 'LIST'
-#
-# Read-only access is permanent:
-#   - user `sakina`, no password, whose key is pinned to the forced command sakina-ssh, which
-#     runs only an allow-list of read-only commands; ubusd lets this user call only the ubus
-#     read methods on that list
-#   - a root key pinned to the same command, which as root runs the reads that need root
-#     (uci show of root-only configs, wg show, tailscale status, dmesg)
-# dropbear has no from= or expiry-time= key options, so sakina-ssh refuses clients outside
-# the from list itself, and a temporary root session refuses to start after its expiry.
-# crond revokes temporary root at expiry and runs `update` daily. Every file is listed in
-# /etc/sysupgrade.conf, so a sysupgrade keeps all of it.
-# Everything is logged: logread -e sakina-access
 
 set -eu
 umask 022
@@ -44,8 +24,6 @@ PRIV_MARK=sakina-access-priv
 ROOT_MARK=sakina-access-root-temp
 DEFAULT_HOURS=4
 
-# ubus methods the read-only command may call: object, then its methods. ubusd enforces the
-# same list for the sakina user. Only methods whose replies hold no secrets belong here.
 UBUS_READS='system board info
 network.interface dump
 network.interface.* status
@@ -56,7 +34,6 @@ hostapd.* get_clients get_status get_features
 dhcp ipv4leases ipv6leases
 log read'
 
-# SAKINA_ACCESS_ROOT prefixes every path; the tests point it at a scratch directory.
 R=${SAKINA_ACCESS_ROOT:-}
 USER_NAME=sakina
 USER_HOME=/home/sakina
@@ -88,16 +65,9 @@ usage() {
   else echo "usage: sakina-access [install [--from LIST] | <hours> | off | status | update | remove | show]"; fi
 }
 
-# ---------------------------------------------------------------- helper and ACL
-
 write_helper() {
 cat <<'HEAD_EOF'
 #!/bin/sh
-# sakina-ssh: forced command for Sakina's SSH keys (installed by sakina-access).
-#   sakina-ssh              run one allow-listed read-only command from SSH_ORIGINAL_COMMAND;
-#                           as root it also runs the reads that need root
-#   sakina-ssh root STAMP   temporary root session, refused from STAMP on (UTC YYYYmmddHHMM)
-# Every mode first refuses clients outside /etc/sakina-access/from. Never evals the command.
 set -f -u
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin
 FROM_FILE=/etc/sakina-access/from
@@ -114,7 +84,6 @@ me=$(id -u)
 log() { logger -t sakina-access "$*"; }
 die() { echo "sakina-ssh: $*" >&2; exit 2; }
 
-# The from list uses sshd's from= syntax: IPs, CIDRs, * and ? patterns, ! to exclude.
 from_ok() {
   [ -n "$client" ] || return 1
   list=""
@@ -168,8 +137,6 @@ if ! from_ok; then
   die "connections from ${client:-unknown} are not allowed"
 fi
 
-# ---- temporary root
-
 if [ "${1:-}" = root ]; then
   stamp=${2:-}
   case $stamp in ????????????) ;; *) die "bad expiry" ;; esac
@@ -187,8 +154,6 @@ if [ "${1:-}" = root ]; then
   rm -f "$RUN_DIR/root.$$"
   exit $rc
 fi
-
-# ---- read-only commands
 
 [ "$me" = 0 ] && who=priv || who=ro
 log "$who from $client: $line"
@@ -215,7 +180,6 @@ cr=$(printf '\r')
 case $line in *"$nl"*|*"$cr"*) die "newlines are not allowed" ;; esac
 [ -n "$line" ] || { usage; exit 1; }
 
-# Split like a shell would (quotes and backslashes), without any expansion or execution.
 words=$(awk 'BEGIN {
   s = ENVIRON["SSH_ORIGINAL_COMMAND"]; n = length(s); st = 0; tok = ""; have = 0
   for (i = 1; i <= n; i++) {
@@ -245,7 +209,6 @@ is_short_opts() { case $1 in -*[!A-Za-z0-9]*|-|--*) return 1 ;; -*) return 0 ;; 
 
 secret_re='key|pass|psk|secret|token|priv|cred'
 
-# uci show: masks every option whose name looks like a secret, multi-line values included.
 mask_uci() {
   awk -v re="$secret_re" '
     function scan(st, s,   i, c) { for (i = 1; i <= length(s); i++) { c = substr(s, i, 1)
@@ -259,7 +222,6 @@ mask_uci() {
       print }'
 }
 
-# ubus replies (pretty JSON, one member per line): masks members whose name looks like a secret.
 mask_json() {
   awk -v re="$secret_re" '
     depth { t = $0; sub(/^[ \t]+/, "", t); sub(/[ \t]+$/, "", t)
@@ -276,14 +238,14 @@ mask_json() {
     { print }'
 }
 
-run_masked() { # run_masked <mask function> <command...>
+run_masked() {
   m=$1; shift
   out=$("$@"); rc=$?
   [ -z "$out" ] || printf '%s\n' "$out" | "$m"
   exit $rc
 }
 
-ubus_allowed() { # ubus_allowed <object> <method>
+ubus_allowed() {
   printf '%s\n' "$UBUS_READS" | {
     while read -r o methods; do
       case $o in
@@ -296,7 +258,6 @@ ubus_allowed() { # ubus_allowed <object> <method>
   }
 }
 
-# Paths must resolve, symlinks followed, inside the readable roots.
 in_roots() {
   case $1 in /*) ;; *) return 1 ;; esac
   p=$(readlink -f "$1") || return 1
@@ -317,7 +278,6 @@ check_files() {
   done
 }
 
-# grep: the pattern (first non-option, unless -e/-f given) is free; -f FILE and paths are checked.
 check_grep() {
   have_pat=0
   for x in "$@"; do case $x in -e|-e?*|-f|-f?*) have_pat=1 ;; --) break ;; esac; done
@@ -499,10 +459,7 @@ write_acl() {
       print "\t}"; print "}" }'
 }
 
-# ---------------------------------------------------------------- files
-
-# Writes only when the content changed; returns 1 when nothing was written.
-install_file() { # install_file <path> <mode> <writer function>
+install_file() {
   tmp=$(mktemp)
   "$3" > "$tmp"
   if [ -f "$1" ] && cmp -s "$tmp" "$1"; then rm -f "$tmp"; return 1; fi
@@ -511,13 +468,12 @@ install_file() { # install_file <path> <mode> <writer function>
   rm -f "$tmp"
 }
 
-# Rewrites a file in place, so its owner and mode stay. Returns 1 when nothing changed.
-replace_content() { # replace_content <file> <new content file>
+replace_content() {
   if [ -f "$1" ] && cmp -s "$2" "$1"; then return 1; fi
   cat "$2" > "$1"
 }
 
-remove_lines() { # remove_lines <file> <fixed string>...: drops lines containing any of them
+remove_lines() {
   f=$1; shift
   [ -f "$f" ] || return 0
   tmp=$(mktemp)
@@ -527,22 +483,19 @@ remove_lines() { # remove_lines <file> <fixed string>...: drops lines containing
   rm -f "$tmp"
 }
 
-append_line() { # append_line <file> <line>
+append_line() {
   if [ -s "$1" ] && [ -n "$(tail -c1 "$1")" ]; then echo >> "$1"; fi
   printf '%s\n' "$2" >> "$1"
 }
 
-# ---------------------------------------------------------------- from list
-
 valid_from() { case $1 in ''|*[!A-Za-z0-9.:/*?!_,-]*) return 1 ;; esac; }
 
-normalize_from() { # turns whitespace or newlines into commas
+normalize_from() {
   s=$(printf '%s' "$1" | tr -s ' \t\n,' ',')
   s=${s#,}; printf '%s' "${s%,}"
 }
 
-# Sets FROM from --from, else FROM_FILE; saves it to FROM_FILE.
-load_from() { # load_from [list]
+load_from() {
   src=${1:-}
   if [ -z "$src" ] && [ -f "$R$FROM_FILE" ]; then src=$(cat "$R$FROM_FILE"); fi
   [ -n "$src" ] || die "no source address list: run 'sakina-access install --from LIST' once"
@@ -554,8 +507,6 @@ load_from() { # load_from [list]
     chmod 0644 "$R$FROM_FILE"
   fi
 }
-
-# ---------------------------------------------------------------- user
 
 user_exists() { grep -q "^$USER_NAME:" "$R/etc/passwd" 2>/dev/null; }
 user_uid() { awk -F: -v u="$USER_NAME" '$1 == u { print $3 }' "$R/etc/passwd"; }
@@ -589,22 +540,19 @@ remove_user() {
   rm -rf "${R:?}$USER_HOME"
 }
 
-# ---------------------------------------------------------------- keys
-
 key_blob() { printf '%s' "$1" | cut -d' ' -f2; }
 
 ro_line()   { printf 'restrict,command="%s" %s %s' "$HELPER" "$RO_KEY" "$USER_NAME-readonly"; }
 ro_keys()   { ro_line; echo; }
 priv_line() { printf 'restrict,command="%s" %s %s' "$HELPER" "$PRIV_KEY" "$PRIV_MARK"; }
-root_line() { # root_line <expiry stamp YYYYmmddHHMM, UTC>
+root_line() {
   printf 'no-port-forwarding,no-agent-forwarding,no-X11-forwarding,command="%s root %s" %s %s' \
     "$HELPER" "$1" "$ROOT_KEY" "$ROOT_MARK"
 }
 
-# Lines are found by key, not only by mark, so no other line can carry one of these keys.
 strip_root_key() { remove_lines "$R$ROOT_KEYS" "$(key_blob "$1")"; }
 
-key_line_is() { # key_line_is <key> <line>: the only line with that key is exactly <line>
+key_line_is() {
   [ "$(grep -F "$(key_blob "$1")" "$R$ROOT_KEYS" 2>/dev/null)" = "$2" ]
 }
 
@@ -617,7 +565,7 @@ append_root_key() {
   append_line "$R$ROOT_KEYS" "$1"
 }
 
-root_expiry() { # prints the expiry stamp of the current grant, if any
+root_expiry() {
   [ -f "$R$ROOT_KEYS" ] || return 1
   grep -F "$(key_blob "$ROOT_KEY")" "$R$ROOT_KEYS" | sed -n 's/.*command="[^" ]* root \([0-9]*\)".*/\1/p' | head -n1
 }
@@ -631,14 +579,12 @@ root_login_allowed() {
   ! uci -q show dropbear 2>/dev/null | grep -Eq "\.RootLogin='(0|off|no|false)'"
 }
 
-# ---------------------------------------------------------------- cron and sysupgrade
-
 restart_cron() {
   "$R$CRON_INIT" enable >/dev/null 2>&1 || true
   "$R$CRON_INIT" restart >/dev/null 2>&1 || echo "Note: could not restart cron" >&2
 }
 
-cron_set() { # cron_set <mark> [schedule and command]: replaces the line with that mark
+cron_set() {
   f=$R$CRONTAB
   mkdir -p "$(dirname "$f")"
   tmp=$(mktemp)
@@ -678,12 +624,10 @@ forget_on_sysupgrade() {
   rm -f "$tmp"
 }
 
-# ---------------------------------------------------------------- sessions
-
 ppid_of() { s=$(cat "/proc/$1/stat" 2>/dev/null) || return 1; s=${s##*) }; printf '%s\n' "$s" | cut -d' ' -f2; }
 comm_of() { cat "/proc/$1/comm" 2>/dev/null; }
 
-kill_tree() { # kill_tree <pid>: the process and all its descendants
+kill_tree() {
   for d in /proc/[0-9]*; do
     c=${d#/proc/}
     [ "$(ppid_of "$c")" = "$1" ] && kill_tree "$c"
@@ -691,7 +635,6 @@ kill_tree() { # kill_tree <pid>: the process and all its descendants
   kill -KILL "$1" 2>/dev/null || true
 }
 
-# Ends each recorded root session: its processes, then the dropbear process of its connection.
 kill_root_sessions() {
   for f in "$R$RUN_DIR"/root.*; do
     [ -e "$f" ] || continue
@@ -704,14 +647,11 @@ kill_root_sessions() {
       conn=$(ppid_of "$conn") || conn=""
     done
     kill_tree "$pid"
-    # The connection's parent is the listening dropbear, which stays.
     if [ -n "$conn" ] && [ "$conn" -gt 1 ] && [ "$(comm_of "$(ppid_of "$conn")")" = dropbear ]; then
       kill -KILL "$conn" 2>/dev/null || true
     fi
   done
 }
-
-# ---------------------------------------------------------------- actions
 
 reload_ubus_acl() { killall -HUP ubusd 2>/dev/null || true; }
 
@@ -732,7 +672,6 @@ install_readonly() {
   install_file "$R$HELPER" 0755 write_helper || true
   if install_file "$R$ACL_FILE" 0644 write_acl; then reload_ubus_acl; fi
 
-  # Root owns the key file, so the sakina user can't loosen its options.
   mkdir -p "$R$USER_HOME/.ssh"
   chmod 0755 "$R$USER_HOME" "$R$USER_HOME/.ssh"
   install_file "$R$USER_HOME/.ssh/authorized_keys" 0644 ro_keys || true
@@ -748,9 +687,6 @@ install_readonly() {
   normalize_root_grant
 }
 
-# Leaves at most the one root key line this script writes: a live grant is rewritten in its
-# canonical form, any other line with the root key goes, and a grant whose revoke was missed
-# (the router was off at that minute) is revoked.
 normalize_root_grant() {
   e=$(root_expiry) || e=""
   if [ -n "$e" ] && root_active; then
@@ -764,7 +700,7 @@ normalize_root_grant() {
   fi
 }
 
-grant_root() { # grant_root <hours>
+grant_root() {
   root_login_allowed || die "dropbear refuses root logins on this router (RootLogin off), so temporary root is not available."
   exp=$(( $(date +%s) + $1 * 3600 ))
   stamp=$(date -u -d "@$exp" +%Y%m%d%H%M)
@@ -784,11 +720,10 @@ revoke_root() {
   cron_has "$EXPIRE_MARK" && cron_set "$EXPIRE_MARK"
   log "root revoked"
   echo "Root access taken back; Sakina's open root sessions were ended."
-  # Last, since this may be running inside one of those sessions.
   kill_root_sessions
 }
 
-download() { # download <url> <file>
+download() {
   if command -v curl >/dev/null 2>&1; then
     curl -fsSL --retry 3 --max-time 60 -o "$2" "$1"
   elif command -v uclient-fetch >/dev/null 2>&1; then
@@ -798,8 +733,6 @@ download() { # download <url> <file>
   fi
 }
 
-# Installs the repo version when it differs, then runs its install. A failed download or
-# check keeps the current version; a failed install puts the previous version back.
 update_self() {
   dir=$(mktemp -d)
   rc=0
@@ -808,7 +741,7 @@ update_self() {
   return $rc
 }
 
-update_from_repo() { # update_from_repo <download file> <backup file>
+update_from_repo() {
   new=$1 old=$2
   if ! download "$UPDATE_URL" "$new" 2>/dev/null; then
     log "update: download failed, keeping the current version"; echo "Download failed." >&2; return 1
@@ -872,8 +805,6 @@ remove_all() {
   log "all access removed"
   echo "All of Sakina's access is removed, this script included."
 }
-
-# ---------------------------------------------------------------- main
 
 main() {
   case ${1:-} in

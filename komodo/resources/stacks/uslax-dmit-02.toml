@@ -18,8 +18,6 @@ environment = """
 COMMON_ENTRY_GATEWAY_TLS_ROUTES=[[COMMON_ENTRY_GATEWAY_TLS_ROUTES]]
 """
 
-##
-
 [[stack]]
 name = "uslax-dmit-02-remnawave-node"
 tags = ["edge", "service", "deploy"]

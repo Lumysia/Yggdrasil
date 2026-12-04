@@ -112,16 +112,11 @@ load_env() {
   fi
   set +a
 
-  # Next to the repo rather than $HOME, so running the script with sudo
-  # still finds the existing data instead of starting from an empty dir.
   export KOMODO_INFRA_DATA_DIR="${KOMODO_INFRA_DATA_DIR:-$(dirname -- "$SCRIPT_DIR")/komodo-data}"
   export KOMODO_INFRA_DOCKER_IMAGE_PREFIX="${KOMODO_INFRA_DOCKER_IMAGE_PREFIX:-}"
 }
 
 set_disk_mounts() {
-  # /etc/hostname sits on Docker's data disk, which is usually the root disk.
-  # Report /data too when it is a separate filesystem; on the same one it
-  # would be counted twice in Komodo's disk total.
   if [ -n "${PERIPHERY_INCLUDE_DISK_MOUNTS:-}" ]; then
     return
   fi

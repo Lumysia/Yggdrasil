@@ -1,5 +1,3 @@
-# No stack on this host is tagged deploy: game servers are started and stopped by hand,
-# and repo changes here are deployed by hand too.
 [[stack]]
 name = "hq-cat-games-gateway"
 tags = ["origin", "ingress"]
@@ -22,8 +20,6 @@ HQCAT_GAMES_CFD_TOKEN=[[HQCAT_GAMES_CFD_TOKEN]]
 PLAYIT_TOKEN=[[HQCAT_GAMES_PLAYIT_TOKEN]]
 """
 
-##
-
 [[stack]]
 name = "hq-cat-games-mc-prominence-2"
 tags = ["origin", "service"]
@@ -37,8 +33,6 @@ extra_args = ["--remove-orphans"]
 environment = """
 RCON_PASSWORD=[[HQCAT_GAMES_MC_RCONPWD]]
 """
-
-##
 
 [[stack]]
 name = "hq-cat-games-mc-craft-to-exile-2"
@@ -54,8 +48,6 @@ environment = """
 RCON_PASSWORD=[[HQCAT_GAMES_MC_RCONPWD]]
 """
 
-##
-
 [[stack]]
 name = "hq-cat-games-mc-all-the-mons"
 tags = ["origin", "service"]
@@ -69,8 +61,6 @@ extra_args = ["--remove-orphans"]
 environment = """
 RCON_PASSWORD=[[HQCAT_GAMES_MC_RCONPWD]]
 """
-
-##
 
 [[stack]]
 name = "hq-cat-games-palworld"
@@ -88,5 +78,3 @@ ADMIN_PASSWORD=[[HQCAT_GAMES_PAL_ADMIN_PASSWORD]]
 PUBLIC_IP=[[HQCAT_GAMES_PAL_PUBLIC_IP]]
 SERVER_NAME=[[HQCAT_GAMES_PAL_SERVER_NAME]]
 """
-
-##

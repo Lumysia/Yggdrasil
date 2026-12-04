@@ -1,4 +1,3 @@
-# Every feature module, imported once for all hosts. Hosts only switch features on.
 {
   imports = [
     ./features/core.nix

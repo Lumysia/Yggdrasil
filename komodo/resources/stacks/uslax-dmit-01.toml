@@ -19,8 +19,6 @@ COMMON_DOMAIN_B=[[COMMON_DOMAIN_B]]
 COMMON_ENTRY_GATEWAY_TLS_ROUTES=[[COMMON_ENTRY_GATEWAY_TLS_ROUTES]]
 """
 
-##
-
 [[stack]]
 name = "uslax-dmit-01-remnawave-node"
 tags = ["edge", "service", "deploy"]

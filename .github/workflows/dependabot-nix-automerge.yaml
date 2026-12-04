@@ -1,8 +1,5 @@
 name: Auto-merge Dependabot flake.lock updates
 
-# Merges a Dependabot nix PR once every server host has built on it, so the
-# hosts' nightly auto-upgrade picks it up. Only lock-file-only PRs qualify:
-# a PR that also edits flake.nix (a release branch or tag change) waits for review.
 on:
   workflow_run:
     workflows: ["NixOS Configuration Check"]

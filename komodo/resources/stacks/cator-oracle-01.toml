@@ -24,8 +24,6 @@ OAUTH2_PROXY_CLIENT_SECRET=[[COMMON_OAUTH2_CLIENT_SECRET]]
 OAUTH2_PROXY_COOKIE_SECRET=[[COMMON_OAUTH2_COOKIE_SECRET]]
 """
 
-##
-
 [[stack]]
 name = "cator-oracle-01-runner"
 tags = ["origin", "service", "deploy"]
@@ -41,8 +39,6 @@ FORGEJO_DOMAIN=git.[[COMMON_DOMAIN_A]]
 FORGEJO_RUNNER_REGISTRATION_TOKEN=[[CATOR_ORACLE_01_RUNNER_FORGEJO_REGISTRATION_TOKEN]]
 """
 
-##
-
 [[stack]]
 name = "cator-oracle-01-remnawave-node"
 tags = ["origin", "service", "deploy"]
@@ -56,8 +52,6 @@ extra_args = ["--remove-orphans"]
 environment = """
 REMNANODE_SECRET_KEY=[[CATOR_ORACLE_01_REMNANODE_SECRET_KEY]]
 """
-
-##
 
 [[stack]]
 name = "cator-oracle-01-lunatv"
@@ -78,5 +72,3 @@ environment = """
 COMMON_DOMAIN_B=[[COMMON_DOMAIN_B]]
 LUNATV_PASSWORD=[[CATOR_ORACLE_01_LUNATV_PASSWORD]]
 """
-
-##

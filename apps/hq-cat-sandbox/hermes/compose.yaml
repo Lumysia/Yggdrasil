@@ -9,7 +9,6 @@ x-hermes: &hermes
     HERMES_DASHBOARD: "1"
     HERMES_DASHBOARD_OIDC_ISSUER: https://${COMMON_DOMAIN_AUTH}
 
-# Caddy routes; each instance adds its own host label.
 x-hermes-routes: &hermes-routes
   caddy.import: common_tls
   caddy.@webhook.method: POST

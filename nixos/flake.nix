@@ -33,8 +33,6 @@
     in
     {
       nixosConfigurations = {
-        # Infrastructure
-        ## Headquarters
         hq-cat-core = mkSystem {
           hostname = "hq-cat-core";
         };

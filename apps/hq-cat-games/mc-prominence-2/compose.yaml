@@ -35,7 +35,7 @@ services:
     environment:
       RCON_PASSWORD: ${RCON_PASSWORD}
     volumes:
-      - ${GAMES_PATH}/rclone:/config/rclone # Optional, only if using rclone
+      - ${GAMES_PATH}/rclone:/config/rclone
       - ${GAMES_PATH}/${MC_FOLDER_NAME}:/data:ro
       - ${GAMES_PATH}/${MC_FOLDER_NAME}-backups:/backups
     networks:
@@ -46,7 +46,6 @@ networks:
     external: true
 
 configs:
-  # BlueMap only downloads the Minecraft client assets after the EULA is accepted here.
   bluemap_core:
     content: |
       accept-download: true

@@ -1,11 +1,6 @@
 #!/usr/bin/env bash
 # sakina-access: give Sakina access to this Linux host, or take it back.
-#
-# Run as root on Debian/Ubuntu, Proxmox VE or NixOS. It enables the checks for whatever
-# the host has (Docker, ZFS, Proxmox, SMART).
-#
 #   sakina-access install --from LIST   first install; LIST is the sshd from= pattern list
-#                                       of addresses Sakina may connect from (comma-separated)
 #   sakina-access install               install or refresh the read-only access, no root
 #   sakina-access                       toggle temporary root: grant for 4 hours, or revoke
 #   sakina-access <hours>               grant temporary root for <hours> (1-72)
@@ -14,23 +9,6 @@
 #   sakina-access update                install the latest version from the repo if it changed
 #   sakina-access remove                remove everything, this script included
 #   sakina-access show                  print the helper scripts this installs, for review
-#
-# First install, from a file so the script can keep a copy of itself:
-#   curl -fsSLo /tmp/sakina-access https://raw.githubusercontent.com/Lumysia/Yggdrasil/main/scripts/sakina-access/sakina-access
-#   bash /tmp/sakina-access install --from 'LIST'
-#
-# Read-only access is permanent:
-#   - system user `sakina`, no password, in whichever of adm, systemd-journal, www-data
-#     exist; its SSH key is pinned to the forced command sakina-ro, which runs only an
-#     allow-list of read-only commands
-#   - a root key pinned to sakina-ro-priv, which runs a fixed set of root-only reads
-#     (docker ps/logs/stats, SMART, zpool/zfs, qm/pct, pvesm, pvesh get, dmesg) with every
-#     argument checked. When sshd refuses root logins, sakina-ro reaches the same helper
-#     through a sudo rule instead, and temporary root is not available.
-# Temporary root is a key with an OpenSSH expiry-time plus a systemd timer that revokes it
-# and ends her sessions at expiry.
-# A daily timer runs `update` (on NixOS the timer comes from the Yggdrasil NixOS module).
-# Everything is logged: journalctl -t sakina-access
 
 set -euo pipefail
 umask 022
@@ -42,8 +20,6 @@ UPDATE_URL=https://raw.githubusercontent.com/Lumysia/Yggdrasil/main/scripts/saki
 RO_KEY='ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMejbtAgot6Hq5GAp/8z2Q9M/EaRaCLLqVHPsmTCfxcM'
 PRIV_KEY='ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFh87h6FtXtBc5X97UCCvzKQj3fS9kHLGmNcKdaoVd+B'
 ROOT_KEY='ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJd1rhsBKrizb8VpXBuPET54OT5ijjr5AhUOhXBDRqPm'
-# The marks end each key line in root's authorized_keys; the second of each pair is the
-# name older versions used, kept so their lines are still found and replaced.
 PRIV_MARKS=(sakina-access-priv sakina-cat-priv)
 ROOT_MARKS=(sakina-access-root-temp sakina-cat-root-temp)
 DEFAULT_HOURS=4
@@ -73,13 +49,9 @@ usage() {
   else echo "usage: sakina-access [install [--from LIST] | <hours> | off | status | update | remove | show]"; fi
 }
 
-# ---------------------------------------------------------------- helper scripts
-
 write_ro_cmd() {
 cat <<'RO_EOF'
 #!/usr/bin/env bash
-# sakina-ro: forced command for Sakina's read-only SSH key (installed by sakina-access).
-# Runs one allow-listed read-only command from SSH_ORIGINAL_COMMAND. Never evals it.
 set -f -u
 export PATH=/run/wrappers/bin:/run/current-system/sw/bin:/usr/sbin:/usr/bin:/sbin:/bin PAGER=cat SYSTEMD_PAGER= SYSTEMD_COLORS=0 LESSSECURE=1
 line=${SSH_ORIGINAL_COMMAND:-}
@@ -107,7 +79,6 @@ U
 
 [ -n "$line" ] || { usage; exit 1; }
 
-# Split like a shell would, without any expansion or execution.
 mapfile -d '' -t a < <(printf '%s' "$line" | xargs -r printf '%s\0') || die "cannot parse command"
 [ "${#a[@]}" -gt 0 ] || { usage; exit 1; }
 cmd=${a[0]}; args=("${a[@]:1}")
@@ -123,7 +94,6 @@ in_roots() {
 }
 is_num() { [[ $1 =~ ^[+-]?[0-9]+[kKmMgGbB]?$ ]]; }
 
-# File readers: options are free, every other argument must be a path inside the roots.
 check_files() {
   local x end=0
   for x in "$@"; do
@@ -134,7 +104,6 @@ check_files() {
   done
 }
 
-# grep/zgrep: the pattern (first non-option, unless -e/-f given) is free; -f FILE and paths are checked.
 check_grep() {
   local i=0 n=$# have_pat=0 end=0 x
   local -a v=("$@")
@@ -208,9 +177,6 @@ RO_EOF
 write_priv_cmd() {
 cat <<'PRIV_EOF'
 #!/usr/bin/env bash
-# sakina-ro-priv: root-only read commands for Sakina (installed by sakina-access).
-# Forced command of the priv root key, or run through sudo by sakina-ro. Every argument is
-# checked against a fixed pattern.
 set -f -u
 export PATH=/run/current-system/sw/bin:/usr/sbin:/usr/bin:/sbin:/bin PAGER=cat SYSTEMD_PAGER= LESSSECURE=1
 die() { echo "sakina-ro-priv: $*" >&2; exit 2; }
@@ -302,8 +268,6 @@ case "$cmd" in
       compose) [ "${1:-}" = ls ] || die "only docker compose ls" ;;
       *) die "docker subcommand not allowed: $sub" ;;
     esac
-    # These subcommands only read and get no shell, so the arguments only need to keep
-    # docker talking to the local daemon.
     for x in "$@"; do
       case "$x" in -H|--host|--host=*|--context|--context=*|--config|--config=*|-c) die "argument not allowed: $x" ;; esac
     done
@@ -319,8 +283,6 @@ PRIV_EOF
 write_root_session() {
 cat <<'ROOT_EOF'
 #!/usr/bin/env bash
-# sakina-root-session: forced command for Sakina's temporary root key (installed by sakina-access).
-# Logs the session and records it so `sakina-access off` can end it.
 mkdir -p /run/sakina-access
 echo $$ > "/run/sakina-access/root.$$"
 logger -t sakina-access -- "root session $$ from ${SSH_CLIENT:-local}: ${SSH_ORIGINAL_COMMAND:-<interactive shell>}"
@@ -364,10 +326,7 @@ WantedBy=timers.target
 EOF
 }
 
-# ---------------------------------------------------------------- files
-
-# Writes only when the content changed; returns 1 when nothing was written.
-install_file() { # install_file <path> <mode> <writer function>
+install_file() {
   local tmp; tmp=$(mktemp)
   "$3" > "$tmp"
   if [ -f "$1" ] && cmp -s "$tmp" "$1"; then rm -f "$tmp"; return 1; fi
@@ -378,17 +337,14 @@ install_file() { # install_file <path> <mode> <writer function>
 
 has_header() { [ -f "$1" ] && [ "$(sed -n 2p "$1")" = "$HEADER" ]; }
 
-# ---------------------------------------------------------------- from list
-
 valid_from() { [[ $1 =~ ^[A-Za-z0-9.:/*?!_,-]+$ ]]; }
 
-normalize_from() { # turns whitespace or newlines into commas
+normalize_from() {
   local s
   s=$(tr -s ' \t\n,' ',' <<<"$1")
   s=${s#,}; printf '%s' "${s%,}"
 }
 
-# The from= list on a line this script wrote, for installs made before FROM_FILE existed.
 installed_from() {
   local f m
   for f in "$USER_HOME/.ssh/authorized_keys" "$ROOT_KEYS"; do
@@ -400,8 +356,7 @@ installed_from() {
   return 1
 }
 
-# Sets FROM from --from, else FROM_FILE, else an earlier install; saves it to FROM_FILE.
-load_from() { # load_from [list]
+load_from() {
   local src=${1:-}
   if [ -z "$src" ] && [ -f "$FROM_FILE" ]; then src=$(cat "$FROM_FILE"); fi
   if [ -z "$src" ]; then src=$(installed_from) || src=""; fi
@@ -415,16 +370,12 @@ load_from() { # load_from [list]
   fi
 }
 
-# ---------------------------------------------------------------- root's authorized_keys
-
-# On Proxmox ROOT_KEYS is a symlink into the cluster filesystem, so the file is rewritten
-# through the link and never replaced.
-write_root_keys() { # write_root_keys <content file>
+write_root_keys() {
   mkdir -p "$(dirname "$ROOT_KEYS")"
   cat "$1" > "$ROOT_KEYS"
 }
 
-strip_root_key() { # strip_root_key <mark>...
+strip_root_key() {
   [ -e "$ROOT_KEYS" ] || return 0
   local tmp m pats=()
   for m in "$@"; do pats+=(-e "$m"); done
@@ -434,7 +385,7 @@ strip_root_key() { # strip_root_key <mark>...
   rm -f "$tmp"
 }
 
-append_root_key() { # append_root_key <line>
+append_root_key() {
   local tmp; tmp=$(mktemp)
   if [ -e "$ROOT_KEYS" ]; then cat "$ROOT_KEYS" > "$tmp"; fi
   if [ -s "$tmp" ] && [ -n "$(tail -c1 "$tmp")" ]; then echo >> "$tmp"; fi
@@ -445,12 +396,12 @@ append_root_key() { # append_root_key <line>
 
 ro_line()   { printf 'restrict,from="%s",command="%s" %s %s' "$FROM" "$RO_CMD" "$RO_KEY" "$USER_NAME-readonly"; }
 priv_line() { printf 'restrict,from="%s",command="%s" %s %s' "$FROM" "$PRIV_CMD" "$PRIV_KEY" "${PRIV_MARKS[0]}"; }
-root_line() { # root_line <expiry stamp YYYYMMDDHHMM>
+root_line() {
   printf 'from="%s",expiry-time="%sZ",command="%s",no-agent-forwarding,no-X11-forwarding %s %s' \
     "$FROM" "$1" "$ROOT_SESSION" "$ROOT_KEY" "${ROOT_MARKS[0]}"
 }
 
-root_expiry() { # prints the expiry stamp of the current grant, if any
+root_expiry() {
   [ -e "$ROOT_KEYS" ] || return 1
   local m pats=()
   for m in "${ROOT_MARKS[@]}"; do pats+=(-e "$m"); done
@@ -485,8 +436,6 @@ sudo_reads_dropins() {
   command -v visudo >/dev/null 2>&1 && grep -Eqs '^[@#]includedir[[:space:]]+/etc/sudoers.d' "$SUDOERS_MAIN"
 }
 
-# ---------------------------------------------------------------- actions
-
 install_priv_access() {
   strip_root_key "${PRIV_MARKS[@]}"
   rm -f "$SUDOERS"
@@ -504,7 +453,6 @@ install_priv_access() {
 }
 
 install_update_timer() {
-  # NixOS owns /etc/systemd/system; its timer comes from the Yggdrasil NixOS module.
   [ -e "$NIXOS_MARK" ] && return 0
   local changed=0
   install_file "$UNIT_DIR/$UPDATE_UNIT.service" 0644 write_update_service && changed=1
@@ -527,7 +475,6 @@ install_readonly() {
   install_file "$ROOT_SESSION" 0755 write_root_session || true
   install_priv_access
 
-  # Root owns the key file, so the sakina user can't loosen its options.
   install -d -o root -g root -m 0755 "$USER_HOME/.ssh"
   ro_line > "$USER_HOME/.ssh/authorized_keys"
   echo >> "$USER_HOME/.ssh/authorized_keys"
@@ -560,11 +507,10 @@ revoke_root() {
   systemctl stop "$EXPIRE_UNIT.timer" >/dev/null 2>&1 || true
   log "root revoked"
   echo "Root access taken back; Sakina's open root sessions were ended."
-  # Last, since this may be running inside one of those sessions.
   kill_root_sessions
 }
 
-download() { # download <url> <file>
+download() {
   if command -v curl >/dev/null 2>&1; then
     curl -fsSL --retry 3 --max-time 60 -o "$2" "$1"
   else
@@ -572,8 +518,6 @@ download() { # download <url> <file>
   fi
 }
 
-# Installs the repo version when it differs, then runs its install. A failed download or
-# check keeps the current version; a failed install puts the previous version back.
 update_self() {
   local dir rc=0
   dir=$(mktemp -d)
@@ -582,7 +526,7 @@ update_self() {
   return $rc
 }
 
-update_from_repo() { # update_from_repo <download file> <backup file>
+update_from_repo() {
   local new=$1 old=$2
   if ! download "$UPDATE_URL" "$new"; then
     log "update: download failed, keeping the current version"; echo "Download failed." >&2; return 1
@@ -646,8 +590,6 @@ remove_all() {
   echo "All of Sakina's access is removed, this script included."
 }
 
-# ---------------------------------------------------------------- main
-
 [[ ${BASH_SOURCE[0]} == "$0" ]] || return 0
 
 case "${1:-}" in
@@ -670,7 +612,6 @@ case "${1:-}" in
       *) usage; exit 1 ;;
     esac
     install_readonly
-    # Clear a revoke timer left over from an earlier grant that is already gone.
     root_active || systemctl stop "$EXPIRE_UNIT.timer" >/dev/null 2>&1 || true
     log "installed/updated (read-only)"
     echo "Read-only access installed/updated; root not granted." ;;

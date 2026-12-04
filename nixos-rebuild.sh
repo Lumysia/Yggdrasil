@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Build and activate a host from this repo's flake.
 set -euo pipefail
 
 usage() {

@@ -1,15 +1,11 @@
-# Started by hand with ./komodo-infra-mgnt.sh on the Core host; Komodo does not deploy this.
 services:
   mongo:
-    # Pinned to the major.minor running now. Watchtower still pulls 9.0.x patches;
-    # moving to a new release is a manual change here.
     image: ${KOMODO_INFRA_DOCKER_IMAGE_PREFIX:-}mongo:9.0
     labels:
       komodo.skip:
       com.centurylinklabs.watchtower.enable: "true"
     command: --quiet --wiredTigerCacheSizeGB 0.25
     restart: unless-stopped
-    # Only the root login. These apply on first init of an empty data dir.
     environment:
       MONGO_INITDB_ROOT_USERNAME: ${KOMODO_DATABASE_USERNAME}
       MONGO_INITDB_ROOT_PASSWORD: ${KOMODO_DATABASE_PASSWORD}
@@ -43,8 +39,6 @@ services:
       komodo.skip:
       com.centurylinklabs.watchtower.enable: "true"
     restart: unless-stopped
-    # Same cap and log rotation as the other Peripheries
-    # (komodo/infra/periphery-only/docker-compose.yml).
     mem_limit: 512m
     logging:
       driver: json-file
@@ -56,7 +50,6 @@ services:
     env_file:
       - .env
     environment:
-      # komodo-infra-mgnt.sh adds /data when it is its own filesystem.
       PERIPHERY_INCLUDE_DISK_MOUNTS: ${PERIPHERY_INCLUDE_DISK_MOUNTS:-/etc/hostname}
     volumes:
       - ${KOMODO_INFRA_DATA_DIR}/keys:/config/keys

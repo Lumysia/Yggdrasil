@@ -1,4 +1,3 @@
-# Disk layout of the Proxmox guests: scsi0 = boot/root, scsi1 = /data, scsi2 = /home.
 let
   disk = n: "/dev/disk/by-id/scsi-0QEMU_QEMU_HARDDISK_drive-scsi${toString n}";
   dataMount = n: {
