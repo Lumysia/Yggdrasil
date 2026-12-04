@@ -8,7 +8,7 @@ linked_repo = "GitHub-Yggdrasil"
 run_directory = "apps/hq-cat-services/gateway"
 additional_env_files = ["stack.env"]
 pre_deploy.command = """
-for net in shared_aiapi_net shared_magpie_net shared_seafile_net shared_forgejo_net shared_remnawave_net shared_openlist_net shared_stalwart_net shared_dawarich_net; do
+for net in shared_magpie_net shared_seafile_net shared_forgejo_net shared_remnawave_net shared_openlist_net shared_stalwart_net shared_dawarich_net; do
   docker network inspect "$net" >/dev/null 2>&1 || docker network create "$net"
 done
 """
@@ -22,24 +22,6 @@ COMMON_DOMAIN_AUTH=[[COMMON_DOMAIN_AUTH]]
 HQCAT_SERVICES_CFD_TOKEN=[[HQCAT_SERVICES_CFD_TOKEN]]
 OAUTH2_PROXY_CLIENT_SECRET=[[COMMON_OAUTH2_CLIENT_SECRET]]
 OAUTH2_PROXY_COOKIE_SECRET=[[COMMON_OAUTH2_COOKIE_SECRET]]
-"""
-
-##
-
-[[stack]]
-name = "hq-cat-services-aiapi"
-tags = ["origin", "service", "deploy"]
-[stack.config]
-server = "hq-cat-services"
-auto_update = true
-linked_repo = "GitHub-Yggdrasil"
-run_directory = "apps/hq-cat-services/aiapi"
-additional_env_files = ["stack.env"]
-extra_args = ["--remove-orphans"]
-environment = """
-COMMON_DOMAIN_A=[[COMMON_DOMAIN_A]]
-JWT_SECRET=[[HQCAT_SERVICES_SUB2API_JWT_SECRET]]
-TOTP_ENCRYPTION_KEY=[[HQCAT_SERVICES_SUB2API_TOTP_ENCRYPTION_KEY]]
 """
 
 ##
