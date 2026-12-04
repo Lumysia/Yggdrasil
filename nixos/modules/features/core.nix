@@ -57,6 +57,7 @@
     programs.git.enable = true;
     programs.tmux.enable = true;
     programs.atop.enable = true;
+    systemd.services.atop.serviceConfig.TimeoutStartSec = "1h";
     services.envfs.enable = true;
   };
 }
