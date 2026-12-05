@@ -1,7 +1,13 @@
+{ config, ... }:
+
 {
   features.core.enable = true;
   features.security.sops.enable = true;
-  features.server.openssh.enable = true;
+  features.server.openssh = {
+    enable = true;
+    acceptEd25519Keys = true;
+    authorizedKeyFiles = [ (../keys + "/${config.networking.hostName}.pub") ];
+  };
   features.server.sakinaAccess.enable = true;
   features.virtualisation.docker.enable = true;
   features.services.tailscale.enable = true;
