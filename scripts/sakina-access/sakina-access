@@ -17,9 +17,18 @@ export PATH="${PATH:+$PATH:}/run/wrappers/bin:/run/current-system/sw/bin:/usr/lo
 HEADER='# sakina-access: give Sakina access to this Linux host, or take it back.'
 UPDATE_URL=https://raw.githubusercontent.com/Lumysia/Yggdrasil/main/scripts/sakina-access/sakina-access
 
-RO_KEY='ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMejbtAgot6Hq5GAp/8z2Q9M/EaRaCLLqVHPsmTCfxcM'
-PRIV_KEY='ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFh87h6FtXtBc5X97UCCvzKQj3fS9kHLGmNcKdaoVd+B'
-ROOT_KEY='ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJd1rhsBKrizb8VpXBuPET54OT5ijjr5AhUOhXBDRqPm'
+RO_PUBKEYS=(
+  'ssh-mldsa44-ed25519 AAAAE3NzaC1tbGRzYTQ0LWVkMjU1MTkAAAVA4ewmWd/LbtTbigXspWB/ev52iRFVxzqz+lo75v3Twy3ZvnVtzaogX2zujSZXji5Fc2VOp+vgivoBJlvamkKqfce9K/FcC3Cj3ZAALJnworWlEgLn97guSOyY3oxs3QcjISvMEprHgvid3FO8maSkTrLXJiuGuT7Yzwdj+6uAZWeNbGWX2lbItb1bL+0Zl4KEJvgwPkI7Z/HA7iLq2RdugA/exlSdVo3RQvQQXPdGQOuT64dwASkBXbQOhfCWhvL/htJuAAzxa15EsHn3JchQM+VMxOnBFqc9/LBxmdLpZI5g5sUNiu8P5ixdhYMD8sUafXW5+TpCSqkRliQC2hTvv9qPv06aoMt6xG+y6O+Yr9XUXioi+8odAn+ACIvwMeUxMAWcB5x2TuTiQTMqXGdEtOc/+HPLxAZ0+Sk0P7tXsVAcN77Q/YBUCkc8kBf2z83Nc6WJk4TwCah1lwqWc/W4Dw3rrx/FsTjPxPM17oUJLcwVxtrghWQwBiqLBPtvlehUGXbfdaZYT3xYQ3hQPULv8AFWUptrB1K74NSC6Zlo+d6mBObQQNNRqZaIS4DfkCjALA8y3YKCQtRET1Ghw3IA3UpHsQ2lK0j33kax2/eTifzGZJ2lqRlZs8O7qlp7tyQm4Mowykre7hzIQXOrMHdOsD5RhWi9hMkGjkBgKEctGzWCQkyzAMZ35n0XQDJ9q2yuhfGSwoCWBaS7pZ8Tg+c/jffnIFDSWbyQfYvr1o/V0Zt0CAqBpbL2UXZeWv4YnvYL9/UbtWn/qFuZHQR+K5+ne0/aIiP/zrHmc8QXeCyOnY+pvoyPkW5gb896lXGELEh9+lsuhHXUkmAW0wkEzgILroxUUrjHrrmFDM3VuUJ0xXUcxIKgrV9RiITS/MYo+ibOLIjah52Q+nDme2QFpy0ffc4W4aqP9/fvWecFHsAYrJz02ynnFistC7nAYus8zlob4zS5Vc1SvAARyF2HHuzd/zzVj0CKgAfMs178+xubiEBMCsytdVjhHzx5TOqfQTF9ybyYuu4cbkbSxqXm8i+UWY7ph8HsRr728/NNe7dHxOKXnDOXSi8RFuDiY/6VEH+qHpK1zk5n5UrUUYkWjcTK5wFJbAAYnVer0rSi0aRZ03fTauQS3tKHBCSrQIPZY84lEehtal8EHrkn95nh/+ubqgfKCbg6pvDP4wc/kW7aqWBzp6W6JuGAgEwdAkHHhB4saAKlSWDnTB9Zj7lZOOWX7Op14Lvtk2lOr0VDjBX8tv6a3YII81DdOP2mba/J6XAuSBRYTy6QOdlAGuvLS6y6Yt1iA2pS4QaGFWZehb/K5iZIUPzI3dajpBzw5Tp3V9h6TQsx6Md3ke0iJfFMtK1nzCrX9ZLyHVTuyMTWVA/0n78wve9o8rLyAXOOuWluObhrUWm0/z28vGizzf19qZTADjRLFksMcUoS1M+Expg4Uytm98rnWqnW4okiZIZQv9rhlGZ2IBeHbzj14aUuIAERF9gaTB7wJeYEH3eCjE54uhQR9L4Eg1M3Yzk9CRubcDlDeQ8IxYYo3KV8JsBK+2ymwIfYwdZ/O6XXvwLp6dgL0INJ+LRQ1SIT8rk++uVjVN3zsAuiNnKkR47o26X1HL+wkCsC4Bk5tdy9BjoebpEfRqj6diV8wm9kiJtAsXQrvSoGRN2ZDJ7lDbp5XQ9l9CmwRyeMmPyEQYbpVTjC7cNJyX/cmfZpOTYP3870C9KgsmuMFpGLBrjJ1sq2m/TPGCEXy6gwjtnYnevsa1/gQlP7AgMmYfdHwmpNwPpH90yVrjii'
+  'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMejbtAgot6Hq5GAp/8z2Q9M/EaRaCLLqVHPsmTCfxcM'
+)
+PRIV_PUBKEYS=(
+  'ssh-mldsa44-ed25519 AAAAE3NzaC1tbGRzYTQ0LWVkMjU1MTkAAAVAv+McGUoGrHaYUhANku0hPCUv4gWExvBmdEyMBNlVwI6kC2/y+msjUXBeRfKECeFXJk77DKpzQMyMUHKRHjxoMPiXIeMNf2/ShNNmE4QzjVZwkWgn2Rxqpya+VV3rCt3988g2aBytYzjuuEjAduckvXFIy/6lr0IqWAcYkX10dbeSyBlYi1RJbKQeiXzaPbh64FiSBv88AON3Msv4u3/BOgHY/eLNPnjKzTUp34M0KCZjczGlzh/Ep0D6+rkcVg1Jg/SEntWgcoau+HbVP80mwUlXavS+eFrf15wVqZYv1P/d/1obyUG3/riaNYmUbQWxAvDiBnfM9tV7Am1Skv1sdmgiOP4Lk1tof+b8BUF5QL2Jm/LCL38Y7enkqp7tdR2dO3rW6Ht5zY4C302irC9SyoxzFfPkY4aVsm5VqrjmFqlrOyT8UGZ9x1/D+sZ9NJm+LhHAkBgObbGIc2nR8sCIjs3PGkr34Ugmr2gSbgIpwVaT85DoVzJSRz8cike9JJwB0aFnt6xSoI4gSDtEHQfWFNFPKyWTQ/RiAcJtK1bAYlBA5IYEfl9bFQRI/G26tR7nlzMM6slnAjeJlMG8XGy7GH9+Z9dVPSAzodzKmKQJrkXNJkQgn6FtJJ2oNtbKE8uJVTYuN2MmhkQT18BoiigxTkrHJ2UEsPEx5qufWqwKnpwH5au8zVMwb27lVfJ8ltu1SoPkNCN+KR+Ptn9xt94YrEYAlseW5vsVXbCBsdtSg9CMOpYD70jRpx6SaMJkxuktsYY+eI1TCzcl2jJAeZ6EYI7PG9WU1ce3OLTskw2jvIM4L0DkGTQ8Vl2bWzHIRK+K7Zzxqbx0Q6dIejFRe/OQGbxb+pKTafjetktGqqNzBtsrz1WIXMG8EqisOOMJzjNDkKplNfCUABLIiQ9e1BRq2yhzogcD1ZJks/LvVWb/Sx5N/loPkfG+3roc6dbpaI/flq56rkIGkHibcjy4Na80kOYgyTYeqOkSuFaOFXvE8/pktLs5bHxsINcjGydr9jC8nlXzEGJ3F/a+My8afX+151r9foTn/o+iSDI75nOQFZKruEIE0eKAeh+/anjlxEnH2PHjEiHi3r5/7f6DvMAryIXXymQdPRd2nAlQ9w3kQTQ4IJ82LTDC2nUTJXv0Qc2I/x0++3f0JIfJ1+ZXtVpg6WM3b1NOCc5Dvy47ZObyVrmGK+stlibmWZ+ChWIi697u1F6/YhOCAQXnPdVGF1TPLPSZheGfn5G4T1el1VaKSCV/CIb0EmcvDeM1G6RypE40FAfEzglBzP9cyb+obA8gYJr7Q5u77io13vKfhj0+3heehz3t/Cs0nhDv/ofdFPJCynpc3I7LNxT1PjzIgSRx4GDQvTZQdwI0BCuQy+iciyjms/1FWgbp9Uz8jMCFgNAI4LVb76n0773kn9eDYfPhUmTflSeQMa/Ly2y/Od7KZ0i7ToRjOeLr9Tq3fswqTAKW+Wm/Ti/m/7QkRgxlERC0ys76TNsRUZBf03AMt5txOBL/WZdxKLWH0753CmHWfz1XQgwDfHbsNhcXHfSNZe5jY4jfhg3A8EGUxG3zu/mhv5CkKoi2bsoC4hJ0PchCvTsCEwwLCCjP6G9gow1ZrAgBmvJPZcD1P+wWKVO1gkIOQXtg9GKmokpjYGfy1oqj3R9g4jPaR90iRdig+nM7vwRdthALxlwL35kEGdgUw4HxlzYlWAxechTpOMdUcazjLeCdDWxiPQFd77ZChveU3EYMiIAPKNcSfJMvmyTC9pzJ9CF10IF6zH0IliDXGq+Ll4F2'
+  'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFh87h6FtXtBc5X97UCCvzKQj3fS9kHLGmNcKdaoVd+B'
+)
+ROOT_PUBKEYS=(
+  'ssh-mldsa44-ed25519 AAAAE3NzaC1tbGRzYTQ0LWVkMjU1MTkAAAVAd2XCK69+k22KzRJwapCiK2M2JrCkc/m7k+c4EV2xKNHM2CWfQ/vXoSVa4XplrV3tSh4oWDRD0bf9fe7GuEIaEbLMUctxcKdOVfiVwgVl7I+BDBZvM+JCkCDYB81WPsiQYp2AlSthwuTuHBA2IDmNfHDY/X18/KIEz/oJKIlezDBXb68gGaegqmAtRIW6A5qYvftnKTJmw7BcAJb/V5Z3tPZE3fV2tSEtjDNe41Rz7JSFCMTI0l+Aly7LKQ07SBj20OWcENpA6cAlIhfV6bgEMQyMg8gGyMyqEnyZOZ489VVk/rmFTES4lDaubnJKnzR6QspN4Qcb5nxuzore1x3IkhqdPKl2D2GeIdQaq5WaSThvYNulehVbOSPEosVxDfzz7itegk0hx+5dcwWQpMq3hkf+F0R1nFfF2C+7tUqM4e4bxxXyFxg2I6vuIe76JfCzXeA0Y5+RyND33Ol0FMlO9BRNLqErogqCzBArvB/tOfURTbwpdDNMseJUl+egT+dLO25y6nxYzcmFu0BkxS0fE+M+xnZFRyKIAifCoAHi6fXXiK4oROqCoEh+fq6vmsnzX/4/KiyHK27jk4+H/EaNz6hHKCbtrZL0onSr0gQEJjyUzGEPwKxdt2H7RdTvhLINd+qSIOhowIfQurE70pnJbIOu/c7uyb101xZ7a4z8yucD9/rpLb0JZhdoeNH8QaK1d4IkD0kKJy69ry+B2NpiOej9b3lB21t+NFnW8HraQzL10P2wXXC5fICC4pZOB8Gs75+6kBec2JzIXtwn0o18m2C5WII+vlVzdYFPu9wRoSijhLuXGKH9C+EHMcfqmSweVaDRQGmKygmTgF2jnM5IwZcBtkT4bKmwWrea2kZoBD6RPPJcu3Z117jKT08vo+QeqhXekwnIb+9b7+wr61wdSST2L+VqnH5qud8LC5PDovngJYcefNfnpTZ2TypbPEWFmMLmmlvbgWeEAyKiaP0w/ul8I3ij2BAvgHfCR6Lm4vCrCzRI/UFFXGyjjWaZwC43zQHlSl2YOvbXFKboI1BzBjx8oUKEsZ9+U39Cs+aGHx0WA4LWnd1L7es2FFbTof45HQRadEN2vkQa8k9hXAJH6ppp4OV88PzbW+9txAYYR8EYLwLuwOxYfHg0HR6r2bvm15DQL2IiswyEUvjRgSBgS3IUrrUpzZz1SH3ysHuWPXPOcPOgMJMg6Vo4Ny/Y4JT6PnRdqhdZPfEqN2aCzPDX2Jonh9WW1fDNIU6TT0c702U+mgZlcMm+9sbYsrI7uXdp00xkx/u6+94aW49+oihJHL2BBHnDbWbiMZg8Pvj9cahPN//5E7s1Lqekz1FhitUvfBE/Ec+qUN7E5ktK6wppknACxX3dKOdD3eI7Db7LQhLay5naPXCl1X9nv2o8eoaXq01ZRY/wsqWGxJUCUY9UnzJWLrDP0uWT7wz59C/YOJI8aCRBNBBWotVJFzxsxnZ7/fHjGIvn1e5xndVg4RvBfFqc2PUPB390l0fOTjS5akxBRemWVHcn+aQdu4EuXe61ZczIn1oMrOnY3chSUuLfuRDtbJM4sn0qrCyO7Ob8Ml1O1XBVkxI3VUSVOcgM9ymaLv6KTUyQoWc1iqx+ZUvS+OCSCKLPkQNrI4rTPIhi9Eg8JWOsplDdmzzVxxIfgqpapSgqOUaKbI3f0tGRi0DoL6N4/6IIwQOMeTD++6TmLJygJ7p0gScnykUTGUkYNci6IFLFvndG8iaghoFGCC6cQGXSe6xPGdlTqsBm1hShCyRKojjq4Qc7Fl+x1vuVozz9'
+  'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJd1rhsBKrizb8VpXBuPET54OT5ijjr5AhUOhXBDRqPm'
+)
 PRIV_MARKS=(sakina-access-priv sakina-cat-priv)
 ROOT_MARKS=(sakina-access-root-temp sakina-cat-root-temp)
 DEFAULT_HOURS=4
@@ -349,7 +358,7 @@ installed_from() {
   local f m
   for f in "$USER_HOME/.ssh/authorized_keys" "$ROOT_KEYS"; do
     [ -f "$f" ] || continue
-    for m in "$RO_KEY" "${PRIV_MARKS[@]}" "${ROOT_MARKS[@]}"; do
+    for m in "${RO_PUBKEYS[@]}" "${PRIV_MARKS[@]}" "${ROOT_MARKS[@]}"; do
       grep -F -- "$m" "$f" | sed -n 's/.*from="\([^"]*\)".*/\1/p' | head -n1 | grep . && return 0
     done
   done
@@ -394,11 +403,19 @@ append_root_key() {
   rm -f "$tmp"
 }
 
-ro_line()   { printf 'restrict,from="%s",command="%s" %s %s' "$FROM" "$RO_CMD" "$RO_KEY" "$USER_NAME-readonly"; }
-priv_line() { printf 'restrict,from="%s",command="%s" %s %s' "$FROM" "$PRIV_CMD" "$PRIV_KEY" "${PRIV_MARKS[0]}"; }
-root_line() {
-  printf 'from="%s",expiry-time="%sZ",command="%s",no-agent-forwarding,no-X11-forwarding %s %s' \
-    "$FROM" "$1" "$ROOT_SESSION" "$ROOT_KEY" "${ROOT_MARKS[0]}"
+key_lines() {
+  local opts=$1 comment=$2 key sep=''
+  shift 2
+  for key in "$@"; do
+    printf '%s%s %s %s' "$sep" "$opts" "$key" "$comment"
+    sep=$'\n'
+  done
+}
+ro_lines()   { key_lines "restrict,from=\"$FROM\",command=\"$RO_CMD\"" "$USER_NAME-readonly" "${RO_PUBKEYS[@]}"; }
+priv_lines() { key_lines "restrict,from=\"$FROM\",command=\"$PRIV_CMD\"" "${PRIV_MARKS[0]}" "${PRIV_PUBKEYS[@]}"; }
+root_lines() {
+  key_lines "from=\"$FROM\",expiry-time=\"$1Z\",command=\"$ROOT_SESSION\",no-agent-forwarding,no-X11-forwarding" \
+    "${ROOT_MARKS[0]}" "${ROOT_PUBKEYS[@]}"
 }
 
 root_expiry() {
@@ -440,7 +457,7 @@ install_priv_access() {
   strip_root_key "${PRIV_MARKS[@]}"
   rm -f "$SUDOERS"
   if root_login_allowed; then
-    append_root_key "$(priv_line)"
+    append_root_key "$(priv_lines)"
   elif sudo_reads_dropins; then
     local tmp; tmp=$(mktemp)
     printf '%s ALL=(root) NOPASSWD: %s\n' "$USER_NAME" "$PRIV_CMD" > "$tmp"
@@ -476,7 +493,7 @@ install_readonly() {
   install_priv_access
 
   install -d -o root -g root -m 0755 "$USER_HOME/.ssh"
-  ro_line > "$USER_HOME/.ssh/authorized_keys"
+  ro_lines > "$USER_HOME/.ssh/authorized_keys"
   echo >> "$USER_HOME/.ssh/authorized_keys"
   chown root:root "$USER_HOME/.ssh/authorized_keys"
   chmod 0644 "$USER_HOME/.ssh/authorized_keys"
@@ -493,7 +510,7 @@ grant_root() {
   root_login_allowed || die "sshd refuses root logins on this host (PermitRootLogin no), so temporary root is not available."
   exp=$(date -u -d "+${hours} hours" +%Y%m%d%H%M)
   strip_root_key "${ROOT_MARKS[@]}"
-  append_root_key "$(root_line "$exp")"
+  append_root_key "$(root_lines "$exp")"
   systemctl stop "$EXPIRE_UNIT.timer" >/dev/null 2>&1 || true
   systemctl reset-failed "$EXPIRE_UNIT.service" >/dev/null 2>&1 || true
   systemd-run --quiet --unit="$EXPIRE_UNIT" --on-active="${hours}h" "$BASH" "$SELF" off
