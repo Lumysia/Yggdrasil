@@ -204,9 +204,10 @@ cp "$STUB_DOWNLOAD" "$out"
 EOF
 chmod +x "$sbin"/*
 
-ro_blob=$(sed -n "s/^RO_KEY='\(.*\)'$/\1/p" "$script")
-priv_blob=$(sed -n "s/^PRIV_KEY='\(.*\)'$/\1/p" "$script")
-root_blob=$(sed -n "s/^ROOT_KEY='\(.*\)'$/\1/p" "$script")
+pubkey() { bash -c 'source "$1"; eval "printf %s \"\${$2[$3]}\""' _ "$script" "$1" "$2"; }
+ro_blob=$(pubkey RO_PUBKEYS -1)
+priv_blob=$(pubkey PRIV_PUBKEYS -1)
+root_blob=$(pubkey ROOT_PUBKEYS -1)
 other_key='ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOtherOtherOtherOtherOtherOtherOtherOther admin@laptop'
 
 fresh() {
@@ -260,11 +261,13 @@ in_script 'load_from "192.0.2.9"; install_priv_access; install_priv_access'
 check "old priv line is replaced" [ "$(count sakina-cat-priv)" -eq 0 ]
 check "exactly one new priv line" [ "$(count 'restrict,from="192.0.2.9",command="/usr/local/sbin/sakina-ro-priv" '"$priv_blob"' sakina-access-priv')" -eq 1 ]
 check "other keys are kept" [ "$(count "$other_key")" -eq 1 ]
+check "every priv key gets its own line" [ "$(count 'sakina-access-priv')" -eq "$(in_script 'echo ${#PRIV_PUBKEYS[@]}')" ]
+check "the post-quantum priv key is installed" [ "$(count "$(pubkey PRIV_PUBKEYS 0)")" -eq 1 ]
 check "the old grant is still found as active" in_script 'root_active'
 check "the symlink is written through, not replaced" still_link
 in_script 'load_from; grant_root 4' >/dev/null
 check "grant replaces the old temporary line" [ "$(count sakina-cat-root-temp)" -eq 0 ]
-check "grant adds one temporary line" [ "$(count sakina-access-root-temp)" -eq 1 ]
+check "grant adds one temporary line per key" [ "$(count sakina-access-root-temp)" -eq "$(in_script 'echo ${#ROOT_PUBKEYS[@]}')" ]
 check "the grant has a future expiry-time" in_script 'root_active'
 check "the grant line pins the session command and source" grep -qF "from=\"192.0.2.9\",expiry-time=\"" "$h/pve/priv/authorized_keys"
 check "grant starts the revoke timer" grep -q "systemd-run --quiet --unit=sakina-access-expire --on-active=4h .* $h/sbin/sakina-access off" "$calls"
@@ -272,11 +275,11 @@ check "symlink kept after grant" still_link
 echo 999999 > "$h/run/root.999999"
 in_script 'revoke_root' >/dev/null
 check "revoke removes the temporary line" [ "$(count root-temp)" -eq 0 ]
-check "revoke keeps the priv line" [ "$(count sakina-access-priv)" -eq 1 ]
+check "revoke keeps the priv lines" [ "$(count sakina-access-priv)" -eq "$(in_script 'echo ${#PRIV_PUBKEYS[@]}')" ]
 check "revoke keeps other keys" [ "$(count "$other_key")" -eq 1 ]
 check "revoke clears recorded sessions" [ ! -e "$h/run/root.999999" ]
 check "symlink kept after revoke" still_link
-in_script 'FROM=192.0.2.9; append_root_key "$(root_line 202001010000)"'
+in_script 'FROM=192.0.2.9; append_root_key "$(root_lines 202001010000)"'
 check "an expired grant is not active" in_script '! root_active'
 check "an expired grant still reports its stamp" [ "$(in_script root_expiry)" = 202001010000 ]
 
@@ -351,10 +354,10 @@ if [ -x "$sshd_bin" ]; then
   bash -c '
     source "$1"; s=$2; FROM="127.0.0.1,::1"
     RO_CMD=$s/sakina-ro PRIV_CMD=$s/sakina-ro-priv ROOT_SESSION=$s/root-session
-    RO_KEY=$3 PRIV_KEY=$4 ROOT_KEY=$5; ro_line; echo; priv_line; echo
-    root_line "$(date -u -d "+1 hour" +%Y%m%d%H%M)"; echo
-    ROOT_KEY=$6; root_line "$(date -u -d "-1 hour" +%Y%m%d%H%M)"; echo
-    FROM=192.0.2.1 ROOT_KEY=$7; priv_line; echo
+    RO_PUBKEYS=("$3") PRIV_PUBKEYS=("$4") ROOT_PUBKEYS=("$5"); ro_lines; echo; priv_lines; echo
+    root_lines "$(date -u -d "+1 hour" +%Y%m%d%H%M)"; echo
+    ROOT_PUBKEYS=("$6"); root_lines "$(date -u -d "-1 hour" +%Y%m%d%H%M)"; echo
+    FROM=192.0.2.1 PRIV_PUBKEYS=("$7"); priv_lines; echo
   ' _ "$script" "$s" "$(pub ro)" "$(pub priv)" "$(pub root)" "$(pub expired)" "$(pub stranger)" > "$s/authorized_keys"
   port=$((20000 + RANDOM % 20000))
   cat > "$s/sshd_config" <<EOF
