@@ -15,15 +15,6 @@ in
   options.features.server.openssh = {
     enable = lib.mkEnableOption "OpenSSH Server";
 
-    acceptEd25519Keys = lib.mkOption {
-      type = lib.types.bool;
-      default = false;
-      description = ''
-        Keep accepting plain Ed25519 user keys while clients move to
-        post-quantum keys.
-      '';
-    };
-
     authorizedKeyFiles = lib.mkOption {
       type = lib.types.listOf lib.types.path;
       default = [ ];
@@ -34,14 +25,18 @@ in
   config = lib.mkIf cfg.enable {
     services.openssh = {
       enable = true;
+      hostKeys = [
+        {
+          path = "/etc/ssh/ssh_host_mldsa44_ed25519_key";
+          type = "mldsa44-ed25519";
+        }
+      ];
       settings = {
         PasswordAuthentication = false;
         KbdInteractiveAuthentication = false;
         KexAlgorithms = postQuantumKex;
         HostKeyAlgorithms = join postQuantumSignatures;
-        PubkeyAcceptedAlgorithms = join (
-          postQuantumSignatures ++ lib.optional cfg.acceptEd25519Keys "ssh-ed25519"
-        );
+        PubkeyAcceptedAlgorithms = join postQuantumSignatures;
       };
     };
 
