@@ -403,10 +403,16 @@ append_root_key() {
   rm -f "$tmp"
 }
 
+accepted_key_types() {
+  sshd -T 2>/dev/null | awk 'tolower($1)=="pubkeyacceptedalgorithms"{print $2}' | tr ',' '\n'
+}
+
 key_lines() {
-  local opts=$1 comment=$2 key sep=''
+  local opts=$1 comment=$2 key sep='' types
   shift 2
+  types=$(accepted_key_types) || types=""
   for key in "$@"; do
+    [ -z "$types" ] || grep -qxF -- "${key%% *}" <<<"$types" || continue
     printf '%s%s %s %s' "$sep" "$opts" "$key" "$comment"
     sep=$'\n'
   done
@@ -478,6 +484,20 @@ install_update_timer() {
   systemctl enable --now "$UPDATE_UNIT.timer" >/dev/null 2>&1 || echo "Note: could not enable $UPDATE_UNIT.timer" >&2
 }
 
+write_ro_keys() {
+  install -d -o root -g root -m 0755 "$USER_HOME/.ssh"
+  ro_lines > "$USER_HOME/.ssh/authorized_keys"
+  echo >> "$USER_HOME/.ssh/authorized_keys"
+  chown root:root "$USER_HOME/.ssh/authorized_keys"
+  chmod 0644 "$USER_HOME/.ssh/authorized_keys"
+}
+
+refresh_key_lines() {
+  id "$USER_NAME" >/dev/null 2>&1 && [ -s "$USER_HOME/.ssh/authorized_keys" ] || return 0
+  write_ro_keys
+  install_priv_access
+}
+
 install_readonly() {
   if ! id "$USER_NAME" >/dev/null 2>&1; then
     useradd --system --create-home --home-dir "$USER_HOME" --shell "$(command -v bash)" --comment "Sakina (read-only)" "$USER_NAME"
@@ -492,11 +512,7 @@ install_readonly() {
   install_file "$ROOT_SESSION" 0755 write_root_session || true
   install_priv_access
 
-  install -d -o root -g root -m 0755 "$USER_HOME/.ssh"
-  ro_lines > "$USER_HOME/.ssh/authorized_keys"
-  echo >> "$USER_HOME/.ssh/authorized_keys"
-  chown root:root "$USER_HOME/.ssh/authorized_keys"
-  chmod 0644 "$USER_HOME/.ssh/authorized_keys"
+  write_ro_keys
 
   if has_header "$0" && [ "$(readlink -f "$0")" != "$SELF" ]; then
     install -o root -g root -m 0755 "$0" "$SELF"
@@ -552,6 +568,7 @@ update_from_repo() {
     log "update: downloaded file failed the checks, keeping the current version"; echo "Downloaded file failed the checks." >&2; return 1
   fi
   if [ -f "$SELF" ] && cmp -s "$new" "$SELF"; then
+    refresh_key_lines
     echo "Already up to date."; return 0
   fi
   if [ -f "$SELF" ]; then cp -p "$SELF" "$old" || return 1; fi

@@ -182,6 +182,8 @@ calls=$work/calls
 cat > "$sbin/sshd" <<'EOF'
 #!/bin/sh
 [ "$1" = -T ] && echo "permitrootlogin ${STUB_PERMIT_ROOT:-prohibit-password}"
+[ "$1" = -T ] && [ -n "${STUB_PUBKEY_ALGS:-}" ] && echo "PubkeyAcceptedAlgorithms $STUB_PUBKEY_ALGS"
+exit 0
 EOF
 cat > "$sbin/install" <<'EOF'
 #!/bin/sh
@@ -282,6 +284,13 @@ check "symlink kept after revoke" still_link
 in_script 'FROM=192.0.2.9; append_root_key "$(root_lines 202001010000)"'
 check "an expired grant is not active" in_script '! root_active'
 check "an expired grant still reports its stamp" [ "$(in_script root_expiry)" = 202001010000 ]
+
+fresh
+STUB_PUBKEY_ALGS=ssh-mldsa44-ed25519 in_script 'FROM=192.0.2.9; install_priv_access'
+check "only key types sshd accepts get a line" [ "$(count sakina-access-priv)" -eq 1 ]
+check "that line is the post-quantum key" [ "$(count "$(pubkey PRIV_PUBKEYS 0)")" -eq 1 ]
+STUB_PUBKEY_ALGS=ssh-ed25519,rsa-sha2-512 in_script 'FROM=192.0.2.9; install_priv_access'
+check "an older sshd gets only the key type it knows" [ "$(count sakina-access-priv)" -eq 1 ] && [ "$(count "$priv_blob")" -eq 1 ]
 
 fresh
 export STUB_PERMIT_ROOT=no
