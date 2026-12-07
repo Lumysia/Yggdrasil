@@ -201,6 +201,8 @@ done
 cat > "$sbin/curl" <<'EOF'
 #!/bin/sh
 [ -n "${STUB_DOWNLOAD:-}" ] || exit 22
+for url; do :; done
+case $url in *"${STUB_BLOCK:-@@none@@}"*) exit 35 ;; esac
 while [ $# -gt 0 ]; do [ "$1" = -o ] && out=$2; shift; done
 cp "$STUB_DOWNLOAD" "$out"
 EOF
@@ -343,6 +345,16 @@ version "$work/new" NEW
 STUB_DOWNLOAD=$work/new in_script 'update_self' >/dev/null
 check "new version is installed" cmp -s "$h/sbin/sakina-access" "$work/new"
 check "new version's install runs" grep -q "^NEW install$" "$calls"
+fresh
+version "$h/sbin/sakina-access" OLD
+STUB_BLOCK=raw.githubusercontent.com STUB_DOWNLOAD=$work/new in_script 'update_self' >/dev/null
+check "a blocked first source falls back to the mirror" cmp -s "$h/sbin/sakina-access" "$work/new"
+fresh
+version "$h/sbin/sakina-access" OLD
+cp "$h/sbin/sakina-access" "$work/old"
+STUB_BLOCK=. STUB_DOWNLOAD=$work/new in_script 'update_self' >/dev/null 2>&1
+check "all sources blocked fails the update" [ $? -ne 0 ]
+check "all sources blocked keeps the current version" cmp -s "$h/sbin/sakina-access" "$work/old"
 fresh
 version "$h/sbin/sakina-access" OLD
 cp "$h/sbin/sakina-access" "$work/old"
