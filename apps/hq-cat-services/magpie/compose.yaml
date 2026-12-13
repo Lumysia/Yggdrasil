@@ -11,6 +11,7 @@ services:
     volumes:
       - ${APPDATA_PATH}/magpie:/config
     networks:
+      - default
       - shared_magpie_net
     labels:
       caddy: aimp.${COMMON_DOMAIN_A}
@@ -24,6 +25,38 @@ services:
       caddy.2_handle.0_import: protected_forward_auth
       caddy.2_handle.1_reverse_proxy: "{{upstreams 3430}}"
       caddy.2_handle.1_reverse_proxy.header_up: "Cookie magpie_web_3430=${MAGPIE_WEB_KEY:?Set the Magpie web key in Komodo}"
+
+  jp-res:
+    image: ghcr.io/xtls/xray-core:latest
+    restart: unless-stopped
+    command: [run, -config, /etc/xray/config.json]
+    configs:
+      - source: jp_res_xray
+        target: /etc/xray/config.json
+    volumes:
+      - /tmp/magpie-jp-res/etc:/usr/local/etc/xray
+      - /tmp/magpie-jp-res/log:/var/log/xray
+    networks:
+      - default
+
+configs:
+  jp_res_xray:
+    content: |
+      {
+        "log": { "loglevel": "warning" },
+        "inbounds": [
+          {
+            "tag": "socks",
+            "listen": "0.0.0.0",
+            "port": 1080,
+            "protocol": "socks",
+            "settings": { "auth": "noauth", "udp": false }
+          }
+        ],
+        "outbounds": [
+          ${MAGPIE_JP_RES_OUTBOUND:?Set the JP residential Xray outbound in Komodo}
+        ]
+      }
 
 networks:
   shared_magpie_net:
