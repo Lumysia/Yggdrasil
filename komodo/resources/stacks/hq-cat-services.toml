@@ -42,6 +42,7 @@ extra_args = ["--remove-orphans"]
 environment = """
 COMMON_DOMAIN_A=[[COMMON_DOMAIN_A]]
 MAGPIE_WEB_KEY=[[HQCAT_SERVICES_MAGPIE_WEB_KEY]]
+MAGPIE_JP_RES_OUTBOUND=[[HQCAT_SERVICES_MAGPIE_JP_RES_OUTBOUND]]
 """
 
 [[stack]]
