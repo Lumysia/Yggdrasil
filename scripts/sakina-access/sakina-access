@@ -15,7 +15,10 @@ umask 022
 export PATH="${PATH:+$PATH:}/run/wrappers/bin:/run/current-system/sw/bin:/usr/local/sbin:/usr/sbin:/usr/bin:/sbin:/bin"
 
 HEADER='# sakina-access: give Sakina access to this Linux host, or take it back.'
-UPDATE_URL=https://raw.githubusercontent.com/Lumysia/Yggdrasil/main/scripts/sakina-access/sakina-access
+UPDATE_URLS=(
+  https://raw.githubusercontent.com/Lumysia/Yggdrasil/main/scripts/sakina-access/sakina-access
+  https://cdn.jsdelivr.net/gh/Lumysia/Yggdrasil@main/scripts/sakina-access/sakina-access
+)
 
 RO_PUBKEYS=(
   'ssh-mldsa44-ed25519 AAAAE3NzaC1tbGRzYTQ0LWVkMjU1MTkAAAVA4ewmWd/LbtTbigXspWB/ev52iRFVxzqz+lo75v3Twy3ZvnVtzaogX2zujSZXji5Fc2VOp+vgivoBJlvamkKqfce9K/FcC3Cj3ZAALJnworWlEgLn97guSOyY3oxs3QcjISvMEprHgvid3FO8maSkTrLXJiuGuT7Yzwdj+6uAZWeNbGWX2lbItb1bL+0Zl4KEJvgwPkI7Z/HA7iLq2RdugA/exlSdVo3RQvQQXPdGQOuT64dwASkBXbQOhfCWhvL/htJuAAzxa15EsHn3JchQM+VMxOnBFqc9/LBxmdLpZI5g5sUNiu8P5ixdhYMD8sUafXW5+TpCSqkRliQC2hTvv9qPv06aoMt6xG+y6O+Yr9XUXioi+8odAn+ACIvwMeUxMAWcB5x2TuTiQTMqXGdEtOc/+HPLxAZ0+Sk0P7tXsVAcN77Q/YBUCkc8kBf2z83Nc6WJk4TwCah1lwqWc/W4Dw3rrx/FsTjPxPM17oUJLcwVxtrghWQwBiqLBPtvlehUGXbfdaZYT3xYQ3hQPULv8AFWUptrB1K74NSC6Zlo+d6mBObQQNNRqZaIS4DfkCjALA8y3YKCQtRET1Ghw3IA3UpHsQ2lK0j33kax2/eTifzGZJ2lqRlZs8O7qlp7tyQm4Mowykre7hzIQXOrMHdOsD5RhWi9hMkGjkBgKEctGzWCQkyzAMZ35n0XQDJ9q2yuhfGSwoCWBaS7pZ8Tg+c/jffnIFDSWbyQfYvr1o/V0Zt0CAqBpbL2UXZeWv4YnvYL9/UbtWn/qFuZHQR+K5+ne0/aIiP/zrHmc8QXeCyOnY+pvoyPkW5gb896lXGELEh9+lsuhHXUkmAW0wkEzgILroxUUrjHrrmFDM3VuUJ0xXUcxIKgrV9RiITS/MYo+ibOLIjah52Q+nDme2QFpy0ffc4W4aqP9/fvWecFHsAYrJz02ynnFistC7nAYus8zlob4zS5Vc1SvAARyF2HHuzd/zzVj0CKgAfMs178+xubiEBMCsytdVjhHzx5TOqfQTF9ybyYuu4cbkbSxqXm8i+UWY7ph8HsRr728/NNe7dHxOKXnDOXSi8RFuDiY/6VEH+qHpK1zk5n5UrUUYkWjcTK5wFJbAAYnVer0rSi0aRZ03fTauQS3tKHBCSrQIPZY84lEehtal8EHrkn95nh/+ubqgfKCbg6pvDP4wc/kW7aqWBzp6W6JuGAgEwdAkHHhB4saAKlSWDnTB9Zj7lZOOWX7Op14Lvtk2lOr0VDjBX8tv6a3YII81DdOP2mba/J6XAuSBRYTy6QOdlAGuvLS6y6Yt1iA2pS4QaGFWZehb/K5iZIUPzI3dajpBzw5Tp3V9h6TQsx6Md3ke0iJfFMtK1nzCrX9ZLyHVTuyMTWVA/0n78wve9o8rLyAXOOuWluObhrUWm0/z28vGizzf19qZTADjRLFksMcUoS1M+Expg4Uytm98rnWqnW4okiZIZQv9rhlGZ2IBeHbzj14aUuIAERF9gaTB7wJeYEH3eCjE54uhQR9L4Eg1M3Yzk9CRubcDlDeQ8IxYYo3KV8JsBK+2ymwIfYwdZ/O6XXvwLp6dgL0INJ+LRQ1SIT8rk++uVjVN3zsAuiNnKkR47o26X1HL+wkCsC4Bk5tdy9BjoebpEfRqj6diV8wm9kiJtAsXQrvSoGRN2ZDJ7lDbp5XQ9l9CmwRyeMmPyEQYbpVTjC7cNJyX/cmfZpOTYP3870C9KgsmuMFpGLBrjJ1sq2m/TPGCEXy6gwjtnYnevsa1/gQlP7AgMmYfdHwmpNwPpH90yVrjii'
@@ -551,6 +554,14 @@ download() {
   fi
 }
 
+fetch_update() {
+  local url
+  for url in "${UPDATE_URLS[@]}"; do
+    if download "$url" "$1" && bash -n "$1" 2>/dev/null && has_header "$1"; then return 0; fi
+  done
+  return 1
+}
+
 update_self() {
   local dir rc=0
   dir=$(mktemp -d)
@@ -561,11 +572,8 @@ update_self() {
 
 update_from_repo() {
   local new=$1 old=$2
-  if ! download "$UPDATE_URL" "$new"; then
-    log "update: download failed, keeping the current version"; echo "Download failed." >&2; return 1
-  fi
-  if ! bash -n "$new" 2>/dev/null || ! has_header "$new"; then
-    log "update: downloaded file failed the checks, keeping the current version"; echo "Downloaded file failed the checks." >&2; return 1
+  if ! fetch_update "$new"; then
+    log "update: no source gave a usable file, keeping the current version"; echo "Download failed." >&2; return 1
   fi
   if [ -f "$SELF" ] && cmp -s "$new" "$SELF"; then
     refresh_key_lines
