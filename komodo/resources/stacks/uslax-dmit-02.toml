@@ -40,6 +40,7 @@ server = "uslax-dmit-02"
 auto_update = true
 linked_repo = "GitHub-Yggdrasil"
 run_directory = "apps/common/fluent-bit"
+additional_env_files = ["stack.env"]
 extra_args = ["--remove-orphans"]
 environment = """
 APPDATA_PATH=/root/docker
