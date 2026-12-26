@@ -25,9 +25,10 @@ tags = ["edge", "service", "deploy"]
 server = "jptyo-greencloud-01"
 auto_update = true
 linked_repo = "GitHub-Yggdrasil"
-run_directory = "apps/jptyo-greencloud-01/remnawave-node"
+run_directory = "apps/common/remnawave-node"
 additional_env_files = ["stack.env"]
 extra_args = ["--remove-orphans"]
 environment = """
+APPDATA_PATH=/root/docker
 REMNANODE_SECRET_KEY=[[JPTYO_GREENCLOUD_01_REMNANODE_SECRET_KEY]]
 """
