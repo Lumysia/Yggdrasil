@@ -1,6 +1,6 @@
 services:
   fluent-bit:
-    image: ${IMAGE_PREFIX:-}fluent/fluent-bit:5.2
+    image: fluent/fluent-bit:5.2
     command: ["-c", "/etc/shipper/fluent-bit.yaml"]
     restart: unless-stopped
     network_mode: host
@@ -129,6 +129,7 @@ configs:
         ["group-invite"] = true, ["invite-links"] = true,
         sub = true, lc = true, st = true, ["one-time-access-token"] = true,
       }
+      local SKIPPED = { ["fluent-bit"] = true, haproxy = true, remnanode = true }
       local containers = {}
 
       local function container(id)
@@ -213,19 +214,6 @@ configs:
         }
       end
 
-      local function haproxy(record)
-        return {
-          source = "haproxy",
-          client_ip = plain_ip(record.client_ip),
-          frontend = record.frontend,
-          backend = record.backend,
-          sni = record.sni,
-          bytes = record.bytes,
-          duration_ms = record.duration_ms,
-          termination = record.termination,
-        }
-      end
-
       local function sshd(message)
         local outcome
         if message:find("^Accepted ") then
@@ -257,7 +245,7 @@ configs:
         if id then
           local owner = container(id)
           local service = owner.service or record.CONTAINER_NAME
-          if service == "fluent-bit" then return -1, timestamp, record end
+          if SKIPPED[service] then return -1, timestamp, record end
           return 2, timestamp, { _raw = record.log or record.MESSAGE, _stack = owner.stack, _service = service }
         end
         if (record.SYSLOG_IDENTIFIER or ""):find("^sshd") then
@@ -275,8 +263,6 @@ configs:
           shaped = record.source == "sshd" and sshd(message) or fail2ban(message)
         elseif record._service == "caddy" and type(record.request) == "table" then
           shaped = caddy(record)
-        elseif record._service == "haproxy" and record.frontend then
-          shaped = haproxy(record)
         else
           local strict = (record._stack or ""):find("remnawave", 1, true) ~= nil
           shaped = { source = "docker", message = mask(message, strict) }

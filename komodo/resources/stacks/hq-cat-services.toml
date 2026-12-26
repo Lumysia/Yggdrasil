@@ -180,7 +180,6 @@ server = "hq-cat-services"
 auto_update = true
 linked_repo = "GitHub-Yggdrasil"
 run_directory = "apps/hq-cat-services/grafana"
-file_paths = ["compose.yaml", "provisioning.yaml"]
 additional_env_files = ["stack.env"]
 pre_deploy.command = """
 mkdir -p /data/logs/loki /data/appdata/grafana
@@ -193,7 +192,6 @@ environment = """
 COMMON_DOMAIN_A=[[COMMON_DOMAIN_A]]
 COMMON_DOMAIN_AUTH=[[COMMON_DOMAIN_AUTH]]
 LOKI_PUSH_TOKEN=[[COMMON_LOKI_PUSH_TOKEN]]
-NTFY_URL=[[COMMON_KOMODO_NTFY_URL]]
 """
 
 [[stack]]

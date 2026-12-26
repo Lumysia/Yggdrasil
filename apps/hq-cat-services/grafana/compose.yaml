@@ -47,7 +47,6 @@ services:
       GF_AUTH_GENERIC_OAUTH_AUTH_URL: https://${COMMON_DOMAIN_AUTH}/authorize
       GF_AUTH_GENERIC_OAUTH_TOKEN_URL: https://${COMMON_DOMAIN_AUTH}/api/oidc/token
       GF_AUTH_GENERIC_OAUTH_API_URL: https://${COMMON_DOMAIN_AUTH}/api/oidc/userinfo
-      NTFY_URL: ${NTFY_URL:?}
     volumes:
       - ${APPDATA_PATH}/grafana:/var/lib/grafana
     configs:
@@ -55,8 +54,6 @@ services:
         target: /etc/grafana/provisioning/datasources/loki.yaml
       - source: grafana_dashboards
         target: /etc/grafana/provisioning/dashboards/security.yaml
-      - source: grafana_alerting
-        target: /etc/grafana/provisioning/alerting/security.yaml
       - source: dashboard_web
         target: /etc/grafana/dashboards/web.json
       - source: dashboard_ssh
@@ -66,6 +63,116 @@ services:
     depends_on:
       loki:
         condition: service_healthy
+
+configs:
+  loki_config:
+    content: |
+      auth_enabled: false
+
+      server:
+        http_listen_port: 3100
+        log_level: warn
+
+      common:
+        instance_addr: 127.0.0.1
+        path_prefix: /loki
+        replication_factor: 1
+        ring:
+          kvstore:
+            store: inmemory
+        storage:
+          filesystem:
+            chunks_directory: /loki/chunks
+            rules_directory: /loki/rules
+
+      schema_config:
+        configs:
+          - from: "2026-01-01"
+            store: tsdb
+            object_store: filesystem
+            schema: v13
+            index:
+              prefix: index_
+              period: 24h
+
+      ingester:
+        max_chunk_age: 24h
+
+      querier:
+        query_ingesters_within: 26h
+
+      compactor:
+        working_directory: /loki/compactor
+        retention_enabled: true
+        delete_request_store: filesystem
+
+      limits_config:
+        retention_period: 90d
+        max_query_length: 91d
+        max_query_series: 10000
+        reject_old_samples: false
+        volume_enabled: true
+
+      analytics:
+        reporting_enabled: false
+
+  grafana_datasources:
+    content: |
+      apiVersion: 1
+      datasources:
+        - name: Loki
+          uid: loki
+          type: loki
+          access: proxy
+          url: http://loki:3100
+          isDefault: true
+          editable: false
+
+  grafana_dashboards:
+    content: |
+      apiVersion: 1
+      providers:
+        - name: security
+          folder: Security
+          type: file
+          options:
+            path: /etc/grafana/dashboards
+
+  dashboard_web:
+    content: |
+      {
+      "uid": "web-requests", "title": "Web requests", "schemaVersion": 41, "time": {"from": "now-24h", "to": "now"}, "refresh": "1m",
+      "templating": {"list": [
+      {"name": "host", "type": "query", "datasource": {"type": "loki", "uid": "loki"}, "query": {"type": 1, "label": "host", "stream": "{source=\"caddy\"}", "refId": "host"}, "refresh": 2, "includeAll": true, "multi": true, "allValue": ".*", "current": {"text": "All", "value": "$$__all"}},
+      {"name": "site", "type": "query", "datasource": {"type": "loki", "uid": "loki"}, "query": {"type": 1, "label": "site", "stream": "{source=\"caddy\"}", "refId": "site"}, "refresh": 2, "includeAll": true, "multi": true, "allValue": ".*", "current": {"text": "All", "value": "$$__all"}},
+      {"name": "ip", "label": "Client IP (regex)", "type": "textbox", "query": ".*", "current": {"text": ".*", "value": ".*"}}
+      ]},
+      "panels": [
+      {"id": 1, "title": "Requests by site", "type": "timeseries", "datasource": {"type": "loki", "uid": "loki"}, "gridPos": {"x": 0, "y": 0, "w": 12, "h": 8}, "targets": [{"refId": "A", "expr": "sum by (site) (count_over_time({source=\"caddy\", host=~\"$$host\", site=~\"$$site\"} | json client_ip, status, country, path | client_ip=~\"$$ip\" [$$__auto]))", "queryType": "range", "legendFormat": "{{site}}"}], "fieldConfig": {"defaults": {"custom": {"drawStyle": "bars", "fillOpacity": 60, "stacking": {"mode": "normal"}}}, "overrides": []}},
+      {"id": 2, "title": "Requests by status", "type": "timeseries", "datasource": {"type": "loki", "uid": "loki"}, "gridPos": {"x": 12, "y": 0, "w": 12, "h": 8}, "targets": [{"refId": "A", "expr": "sum by (status) (count_over_time({source=\"caddy\", host=~\"$$host\", site=~\"$$site\"} | json client_ip, status, country, path | client_ip=~\"$$ip\" [$$__auto]))", "queryType": "range", "legendFormat": "{{status}}"}], "fieldConfig": {"defaults": {"custom": {"drawStyle": "bars", "fillOpacity": 60, "stacking": {"mode": "normal"}}}, "overrides": []}},
+      {"id": 3, "title": "Busiest clients", "type": "table", "datasource": {"type": "loki", "uid": "loki"}, "gridPos": {"x": 0, "y": 8, "w": 8, "h": 9}, "targets": [{"refId": "A", "expr": "topk(25, sum by (client_ip, country) (count_over_time({source=\"caddy\", host=~\"$$host\", site=~\"$$site\"} | json client_ip, status, country, path | client_ip=~\"$$ip\" [$$__range])))", "queryType": "instant"}], "transformations": [{"id": "labelsToFields", "options": {}}, {"id": "merge", "options": {}}, {"id": "organize", "options": {"excludeByName": {"Time": true}, "renameByName": {"Value #A": "Count"}}}, {"id": "sortBy", "options": {"sort": [{"field": "Count", "desc": true}]}}]},
+      {"id": 4, "title": "Clients with the most 4xx/5xx", "type": "table", "datasource": {"type": "loki", "uid": "loki"}, "gridPos": {"x": 8, "y": 8, "w": 8, "h": 9}, "targets": [{"refId": "A", "expr": "topk(25, sum by (client_ip, country) (count_over_time({source=\"caddy\", host=~\"$$host\", site=~\"$$site\"} | json client_ip, status, country, path | client_ip=~\"$$ip\" | status >= 400 [$$__range])))", "queryType": "instant"}], "transformations": [{"id": "labelsToFields", "options": {}}, {"id": "merge", "options": {}}, {"id": "organize", "options": {"excludeByName": {"Time": true}, "renameByName": {"Value #A": "Count"}}}, {"id": "sortBy", "options": {"sort": [{"field": "Count", "desc": true}]}}]},
+      {"id": 5, "title": "Most scanned paths (4xx/5xx)", "type": "table", "datasource": {"type": "loki", "uid": "loki"}, "gridPos": {"x": 16, "y": 8, "w": 8, "h": 9}, "targets": [{"refId": "A", "expr": "topk(25, sum by (site, path) (count_over_time({source=\"caddy\", host=~\"$$host\", site=~\"$$site\"} | json client_ip, status, country, path | client_ip=~\"$$ip\" | status >= 400 [$$__range])))", "queryType": "instant"}], "transformations": [{"id": "labelsToFields", "options": {}}, {"id": "merge", "options": {}}, {"id": "organize", "options": {"excludeByName": {"Time": true}, "renameByName": {"Value #A": "Count"}}}, {"id": "sortBy", "options": {"sort": [{"field": "Count", "desc": true}]}}]},
+      {"id": 6, "title": "4xx/5xx requests", "type": "logs", "datasource": {"type": "loki", "uid": "loki"}, "gridPos": {"x": 0, "y": 17, "w": 24, "h": 12}, "targets": [{"refId": "A", "expr": "{source=\"caddy\", host=~\"$$host\", site=~\"$$site\"} | json client_ip, status, country, path | client_ip=~\"$$ip\" | status >= 400", "queryType": "range"}]}
+      ]
+      }
+
+  dashboard_ssh:
+    content: |
+      {
+      "uid": "ssh", "title": "SSH", "schemaVersion": 41, "time": {"from": "now-24h", "to": "now"}, "refresh": "1m",
+      "templating": {"list": [
+      {"name": "host", "type": "query", "datasource": {"type": "loki", "uid": "loki"}, "query": {"type": 1, "label": "host", "stream": "{source=\"sshd\"}", "refId": "host"}, "refresh": 2, "includeAll": true, "multi": true, "allValue": ".*", "current": {"text": "All", "value": "$$__all"}},
+      {"name": "ip", "label": "Client IP (regex)", "type": "textbox", "query": ".*", "current": {"text": ".*", "value": ".*"}}
+      ]},
+      "panels": [
+      {"id": 1, "title": "Rejected attempts by host", "type": "timeseries", "datasource": {"type": "loki", "uid": "loki"}, "gridPos": {"x": 0, "y": 0, "w": 24, "h": 8}, "targets": [{"refId": "A", "expr": "sum by (host) (count_over_time({source=\"sshd\", host=~\"$$host\"} | json outcome, client_ip | client_ip=~\"$$ip\" | outcome=\"rejected\" [$$__auto]))", "queryType": "range", "legendFormat": "{{host}}"}], "fieldConfig": {"defaults": {"custom": {"drawStyle": "bars", "fillOpacity": 60, "stacking": {"mode": "normal"}}}, "overrides": []}},
+      {"id": 2, "title": "Most rejected clients", "type": "table", "datasource": {"type": "loki", "uid": "loki"}, "gridPos": {"x": 0, "y": 8, "w": 8, "h": 9}, "targets": [{"refId": "A", "expr": "topk(25, sum by (client_ip) (count_over_time({source=\"sshd\", host=~\"$$host\"} | json outcome, client_ip | client_ip=~\"$$ip\" | outcome=\"rejected\" [$$__range])))", "queryType": "instant"}], "transformations": [{"id": "labelsToFields", "options": {}}, {"id": "merge", "options": {}}, {"id": "organize", "options": {"excludeByName": {"Time": true}, "renameByName": {"Value #A": "Count"}}}, {"id": "sortBy", "options": {"sort": [{"field": "Count", "desc": true}]}}]},
+      {"id": 3, "title": "Accepted logins", "type": "table", "datasource": {"type": "loki", "uid": "loki"}, "gridPos": {"x": 8, "y": 8, "w": 8, "h": 9}, "targets": [{"refId": "A", "expr": "topk(25, sum by (host, client_ip) (count_over_time({source=\"sshd\", host=~\"$$host\"} | json outcome, client_ip | client_ip=~\"$$ip\" | outcome=\"accepted\" [$$__range])))", "queryType": "instant"}], "transformations": [{"id": "labelsToFields", "options": {}}, {"id": "merge", "options": {}}, {"id": "organize", "options": {"excludeByName": {"Time": true}, "renameByName": {"Value #A": "Count"}}}, {"id": "sortBy", "options": {"sort": [{"field": "Count", "desc": true}]}}]},
+      {"id": 4, "title": "fail2ban bans", "type": "table", "datasource": {"type": "loki", "uid": "loki"}, "gridPos": {"x": 16, "y": 8, "w": 8, "h": 9}, "targets": [{"refId": "A", "expr": "topk(25, sum by (host, client_ip) (count_over_time({source=\"fail2ban\", host=~\"$$host\"} | json action, client_ip | action=~\"Ban|Restore Ban\" | client_ip=~\"$$ip\" [$$__range])))", "queryType": "instant"}], "transformations": [{"id": "labelsToFields", "options": {}}, {"id": "merge", "options": {}}, {"id": "organize", "options": {"excludeByName": {"Time": true}, "renameByName": {"Value #A": "Count"}}}, {"id": "sortBy", "options": {"sort": [{"field": "Count", "desc": true}]}}]},
+      {"id": 5, "title": "SSH and fail2ban", "type": "logs", "datasource": {"type": "loki", "uid": "loki"}, "gridPos": {"x": 0, "y": 17, "w": 24, "h": 12}, "targets": [{"refId": "A", "expr": "{source=~\"sshd|fail2ban\", host=~\"$$host\"} |~ \"$$ip\"", "queryType": "range"}]}
+      ]
+      }
 
 networks:
   shared_grafana_net:

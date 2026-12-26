@@ -22,17 +22,12 @@ services:
   haproxy:
     image: haproxy:lts-alpine
     restart: unless-stopped
-    logging:
-      driver: json-file
-      options:
-        max-size: 10m
-        max-file: "3"
     network_mode: host
     user: root
     env_file:
       - stack.env
     environment:
-      GATEWAY_TLS_ROUTES: ${COMMON_ENTRY_GATEWAY_TLS_ROUTES},file.${COMMON_DOMAIN_B}=${HQ_CAT_SERVICES_TAILSCALE_IP:?set COMMON_HQ_CAT_SERVICES_TAILSCALE_IP in Komodo}:443
+      GATEWAY_TLS_ROUTES: ${COMMON_ENTRY_GATEWAY_TLS_ROUTES},file.${COMMON_DOMAIN_B}=${GATEWAY_FILE_TLS_TARGET}
     configs:
       - source: haproxy_cfg
         target: /usr/local/etc/haproxy/haproxy.cfg
@@ -68,7 +63,7 @@ configs:
       defaults
         log global
         mode tcp
-        log-format "%{+json}o %(client_ip)[src] %(frontend)[fe_name] %(backend)[be_name] %(sni)[capture.req.hdr(0)] %(bytes:sint)B %(duration_ms:sint)Tt %(termination)ts"
+        option tcplog
         timeout connect 10s
         timeout client 6h
         timeout server 6h
@@ -81,7 +76,6 @@ configs:
       frontend gateway_tls
         bind [::]:${GATEWAY_HTTPS_PORT} v4v6
         tcp-request inspect-delay 5s
-        tcp-request content capture req.ssl_sni len 100
         tcp-request content accept if { req.ssl_hello_type 1 }
         use_backend gateway_tls_route if { req.ssl_sni,lower,map(/tmp/tls.map) -m found }
         default_backend gateway_tls_fallback
