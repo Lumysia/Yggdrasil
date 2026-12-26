@@ -4,8 +4,6 @@ services:
     command: ["-config.file=/etc/loki/config.yaml"]
     restart: unless-stopped
     mem_limit: 2g
-    environment:
-      GOMEMLIMIT: 1700MiB
     volumes:
       - ${LOGS_PATH}/loki:/loki
     configs:
@@ -39,14 +37,15 @@ services:
     labels:
       caddy: grafana.${COMMON_DOMAIN_A}
       caddy.import: common_tls
-      caddy.reverse_proxy: "{{upstreams 3000}}"
+      caddy.0_handle: /oauth2/*
+      caddy.0_handle.reverse_proxy: oauth2-proxy:4180
+      caddy.1_handle: /*
+      caddy.1_handle.0_import: protected_forward_auth
+      caddy.1_handle.1_reverse_proxy: "{{upstreams 3000}}"
     env_file:
       - stack.env
     environment:
       GF_SERVER_ROOT_URL: https://grafana.${COMMON_DOMAIN_A}
-      GF_AUTH_GENERIC_OAUTH_AUTH_URL: https://${COMMON_DOMAIN_AUTH}/authorize
-      GF_AUTH_GENERIC_OAUTH_TOKEN_URL: https://${COMMON_DOMAIN_AUTH}/api/oidc/token
-      GF_AUTH_GENERIC_OAUTH_API_URL: https://${COMMON_DOMAIN_AUTH}/api/oidc/userinfo
     volumes:
       - ${APPDATA_PATH}/grafana:/var/lib/grafana
     configs:

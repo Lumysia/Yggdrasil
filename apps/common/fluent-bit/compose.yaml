@@ -16,11 +16,6 @@ services:
       - ALL
     security_opt:
       - no-new-privileges:true
-    logging:
-      driver: json-file
-      options:
-        max-size: 10m
-        max-file: "3"
     volumes:
       - ${APPDATA_PATH:?}/fluent-bit:/var/lib/fluent-bit
       - /var/lib/docker/containers:/var/lib/docker/containers:ro

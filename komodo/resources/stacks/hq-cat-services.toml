@@ -190,7 +190,6 @@ pre_deploy.shell_mode = true
 extra_args = ["--remove-orphans"]
 environment = """
 COMMON_DOMAIN_A=[[COMMON_DOMAIN_A]]
-COMMON_DOMAIN_AUTH=[[COMMON_DOMAIN_AUTH]]
 LOKI_PUSH_TOKEN=[[COMMON_LOKI_PUSH_TOKEN]]
 """
 
