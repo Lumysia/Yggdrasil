@@ -113,6 +113,13 @@ For public services on entry hosts that already have a shared gateway stack:
 - when changing gateway-backed exposure, inspect the app stack, the host gateway stack, and the matching Komodo `*.toml` together so Caddy labels, shared networks, env variables, and route injections stay consistent
 - when debugging gateway traffic, distinguish unmatched fallback traffic from intended routes by checking the generated gateway config and backend names in logs before changing app or route configuration
 
+## Login
+
+Choose the login for every service a person signs in to:
+
+- when the app supports OIDC itself, configure its native OIDC login against the shared identity provider and turn off its local password login
+- when it does not, turn off its own password login and protect it with the gateway's `protected_*` Caddy snippets (the auth gateway below)
+
 ## OAuth-Protected Services
 
 - prefer one local `oauth2-proxy` per host gateway stack
