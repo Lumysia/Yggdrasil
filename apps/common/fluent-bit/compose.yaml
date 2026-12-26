@@ -123,6 +123,12 @@ configs:
   fluent_bit_records:
     content: |
       local SECRET_WORDS = { "token", "key", "secret", "pass", "pwd", "sig", "code", "auth", "session", "state", "ticket", "jwt" }
+      local SECRET_AFTER = {
+        ["@s"] = true, sd = true, sad = true, i = true,
+        ["smart-link"] = true, ["smart-links"] = true, ["share-links"] = true, ["upload-links"] = true,
+        ["group-invite"] = true, ["invite-links"] = true,
+        sub = true, lc = true, st = true, ["one-time-access-token"] = true,
+      }
       local containers = {}
 
       local function container(id)
@@ -138,14 +144,41 @@ configs:
         return containers[id]
       end
 
-      local function mask_query(uri)
-        return (uri:gsub("([?&])([^=&]+)=([^&]*)", function(separator, name, value)
+      local function mask_query(text)
+        return (text:gsub("([?&])([^=&%s\"']+)=([^&%s\"']*)", function(separator, name, value)
           local lower = name:lower()
           for _, word in ipairs(SECRET_WORDS) do
             if lower:find(word, 1, true) then value = "REDACTED" end
           end
           return separator .. name .. "=" .. value
         end))
+      end
+
+      local function looks_secret(word, strict)
+        if #word < 16 then return false end
+        if strict or word:find("%x%x%x%x%x%x%x%x%-%x%x%x%x%-%x%x%x%x%-") then return true end
+        if word:find("%d") and word:find("%l") and word:find("%u") then return true end
+        for part in word:gmatch("%w+") do
+          if #part >= 16 and part:find("%d") and part:find("%a") then return true end
+        end
+        return false
+      end
+
+      local function mask_path(path, strict)
+        local previous = ""
+        return (path:gsub("[^/]+", function(segment)
+          local hidden = SECRET_AFTER[previous]
+          previous = segment
+          if hidden then return "REDACTED" end
+          return (segment:gsub("[%w_~=+-]+", function(word)
+            if looks_secret(word, strict) then return "REDACTED" end
+          end))
+        end))
+      end
+
+      local function mask(text, strict)
+        text = mask_query((text:gsub("\\u0026", "&")))
+        return (text:gsub("/[^%s\"'?]+", function(path) return mask_path(path, strict) end))
       end
 
       local function plain_ip(ip)
@@ -159,13 +192,14 @@ configs:
       local function caddy(record)
         local request = record.request
         local access = (record.logger or ""):find("^http%.log%.access") ~= nil
-        local uri = mask_query(request.uri or "")
+        local site = (request.host or ""):lower():gsub(":%d+$$", "")
+        local uri = mask(request.uri or "", site:find("^sub%.") ~= nil)
         return {
           source = access and "caddy" or "docker",
-          site = access and (request.host or ""):lower():gsub(":%d+$$", "") or nil,
+          site = access and site or nil,
           level = record.level,
           event = record.msg,
-          error = record.error,
+          error = type(record.error) == "string" and mask(record.error) or nil,
           client_ip = plain_ip(request.client_ip),
           country = first(request.headers, "Cf-Ipcountry"),
           method = request.method,
@@ -244,7 +278,8 @@ configs:
         elseif record._service == "haproxy" and record.frontend then
           shaped = haproxy(record)
         else
-          shaped = { source = "docker", message = message }
+          local strict = (record._stack or ""):find("remnawave", 1, true) ~= nil
+          shaped = { source = "docker", message = mask(message, strict) }
         end
         shaped.stack = record._stack
         shaped.service = record._service
