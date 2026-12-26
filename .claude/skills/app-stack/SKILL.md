@@ -30,6 +30,12 @@ For each app stack:
 - keep shared non-secret values in `stack.env`
 - register the stack in the matching Komodo `*.toml`
 
+For a stack that is identical on every host it runs on:
+
+- keep one copy under `apps/common/<stack>/`
+- register it in each host's own Komodo `*.toml`, with `run_directory` pointing at that copy
+- express host differences only through values in that host's Komodo `environment` block; give the stack its own `apps/<host>/<stack>/` when a host needs more than that
+
 ## Komodo Tags
 
 - order Komodo resource tags from placement to role to action
@@ -74,7 +80,7 @@ Komodo Periphery runs inside a container and runs `docker compose` there, with t
 - use `LOGS_PATH=/data/logs` for durable service logs that are intentionally retained outside containers
 - use `GAMES_PATH=/data/games` for game server data
 - use `AIMODELS_PATH=/data/aimodels` for AI model/cache storage
-- for legacy non-HQ VPS stacks, `APPDATA_PATH` may be injected by Komodo as `/root/docker`; keep using the host-specific existing value instead of assuming `/data/appdata`
+- for legacy non-HQ VPS stacks, `APPDATA_PATH` may be injected by Komodo as `/root/docker`; keep using the host-specific existing value instead of assuming `/data/appdata`; for a shared stack, `stack.env` holds `/data/appdata` and these hosts override it from Komodo
 - reuse the path categories above; add a new `*_PATH` name only when existing categories do not fit
 - non-durable writable runtime mounts should use explicit `/tmp/<name>` bind mounts rather than `APPDATA_PATH` or Docker volumes
 
