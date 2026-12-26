@@ -26,6 +26,26 @@ services:
       caddy.2_handle.1_reverse_proxy: "{{upstreams 3430}}"
       caddy.2_handle.1_reverse_proxy.header_up: "Cookie magpie_web_3430=${MAGPIE_WEB_KEY:?Set the Magpie web key in Komodo}"
 
+  codex:
+    image: ghcr.io/soffits/codex-exec-gateway:latest
+    restart: unless-stopped
+    init: true
+    environment:
+      GATEWAY_KEY: ${CODEX_GATEWAY_KEY}
+    volumes:
+      - ${APPDATA_PATH}/codex-exec-gateway:/data
+    networks:
+      - default
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges
+      - seccomp=unconfined
+      - apparmor=unconfined
+      - systempaths=unconfined
+
   jp-res:
     image: ghcr.io/xtls/xray-core:latest
     restart: unless-stopped

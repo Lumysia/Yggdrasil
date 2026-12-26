@@ -36,6 +36,8 @@ additional_env_files = ["stack.env"]
 pre_deploy.command = """
 mkdir -p /data/appdata/magpie
 chown 65532:65532 /data/appdata/magpie
+mkdir -p /data/appdata/codex-exec-gateway
+chown 1000:1000 /data/appdata/codex-exec-gateway
 """
 pre_deploy.shell_mode = true
 extra_args = ["--remove-orphans"]
