@@ -1,6 +1,6 @@
 services:
   loki:
-    image: grafana/loki:3
+    image: grafana/loki:latest
     command: ["-config.file=/etc/loki/config.yaml"]
     restart: unless-stopped
     mem_limit: 2g
@@ -33,7 +33,7 @@ services:
       start_period: 1m
 
   grafana:
-    image: grafana/grafana:13.4
+    image: grafana/grafana:latest
     restart: unless-stopped
     mem_limit: 512m
     labels:
