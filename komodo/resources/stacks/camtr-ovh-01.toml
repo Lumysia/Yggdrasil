@@ -81,3 +81,19 @@ pre_deploy.shell_mode = true
 environment = """
 COMMON_DOMAIN_A=[[COMMON_DOMAIN_A]]
 """
+
+[[stack]]
+name = "camtr-ovh-01-fluent-bit"
+tags = ["origin", "system", "deploy"]
+[stack.config]
+server = "camtr-ovh-01"
+auto_update = true
+linked_repo = "GitHub-Yggdrasil"
+run_directory = "apps/common/fluent-bit"
+extra_args = ["--remove-orphans"]
+environment = """
+APPDATA_PATH=/data/appdata
+COMMON_DOMAIN_A=[[COMMON_DOMAIN_A]]
+HQ_CAT_SERVICES_TAILSCALE_IP=[[COMMON_HQ_CAT_SERVICES_TAILSCALE_IP]]
+LOKI_PUSH_TOKEN=[[COMMON_LOKI_PUSH_TOKEN]]
+"""

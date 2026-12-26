@@ -29,6 +29,7 @@ services:
       caddy_3: (common_tls)
       caddy_3.tls.dns: cloudflare ${CLOUDFLARE_API_TOKEN}
       caddy_3.tls.resolvers: 8.8.8.8 8.8.4.4 1.1.1.1
+      caddy_3.log: ""
       caddy_4: (protected_forward_auth)
       caddy_4.forward_auth: http://oauth2-proxy:4180
       caddy_4.forward_auth.1_uri: /oauth2/auth

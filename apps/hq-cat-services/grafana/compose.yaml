@@ -1,0 +1,72 @@
+services:
+  loki:
+    image: grafana/loki:3
+    command: ["-config.file=/etc/loki/config.yaml"]
+    restart: unless-stopped
+    mem_limit: 2g
+    environment:
+      GOMEMLIMIT: 1700MiB
+    volumes:
+      - ${LOGS_PATH}/loki:/loki
+    configs:
+      - source: loki_config
+        target: /etc/loki/config.yaml
+    labels:
+      caddy: loki.${COMMON_DOMAIN_A}
+      caddy.import: common_tls
+      caddy.@push.method: POST
+      caddy.@push.path: /loki/api/v1/push
+      caddy.@push.remote_ip: 100.64.0.0/10 private_ranges
+      caddy.@push.header: Authorization "Bearer ${LOKI_PUSH_TOKEN:?set COMMON_LOKI_PUSH_TOKEN in Komodo}"
+      caddy.@push.not: header Authorization "Bearer [[*"
+      caddy.log_skip: "@push"
+      caddy.0_handle: "@push"
+      caddy.0_handle.reverse_proxy: "{{upstreams 3100}}"
+      caddy.1_handle.respond: 403
+    networks:
+      - shared_grafana_net
+    healthcheck:
+      test: ["CMD", "/usr/bin/loki", "-health"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 1m
+
+  grafana:
+    image: grafana/grafana:13.4
+    restart: unless-stopped
+    mem_limit: 512m
+    labels:
+      caddy: grafana.${COMMON_DOMAIN_A}
+      caddy.import: common_tls
+      caddy.reverse_proxy: "{{upstreams 3000}}"
+    env_file:
+      - stack.env
+    environment:
+      GF_SERVER_ROOT_URL: https://grafana.${COMMON_DOMAIN_A}
+      GF_AUTH_GENERIC_OAUTH_AUTH_URL: https://${COMMON_DOMAIN_AUTH}/authorize
+      GF_AUTH_GENERIC_OAUTH_TOKEN_URL: https://${COMMON_DOMAIN_AUTH}/api/oidc/token
+      GF_AUTH_GENERIC_OAUTH_API_URL: https://${COMMON_DOMAIN_AUTH}/api/oidc/userinfo
+      NTFY_URL: ${NTFY_URL:?}
+    volumes:
+      - ${APPDATA_PATH}/grafana:/var/lib/grafana
+    configs:
+      - source: grafana_datasources
+        target: /etc/grafana/provisioning/datasources/loki.yaml
+      - source: grafana_dashboards
+        target: /etc/grafana/provisioning/dashboards/security.yaml
+      - source: grafana_alerting
+        target: /etc/grafana/provisioning/alerting/security.yaml
+      - source: dashboard_web
+        target: /etc/grafana/dashboards/web.json
+      - source: dashboard_ssh
+        target: /etc/grafana/dashboards/ssh.json
+    networks:
+      - shared_grafana_net
+    depends_on:
+      loki:
+        condition: service_healthy
+
+networks:
+  shared_grafana_net:
+    external: true

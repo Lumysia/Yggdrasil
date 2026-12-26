@@ -1,0 +1,252 @@
+services:
+  fluent-bit:
+    image: ${IMAGE_PREFIX:-}fluent/fluent-bit:5.2
+    command: ["-c", "/etc/shipper/fluent-bit.yaml"]
+    restart: unless-stopped
+    network_mode: host
+    extra_hosts:
+      - loki.${COMMON_DOMAIN_A:?}:${HQ_CAT_SERVICES_TAILSCALE_IP:?set COMMON_HQ_CAT_SERVICES_TAILSCALE_IP in Komodo}
+    environment:
+      LOKI_HOST: loki.${COMMON_DOMAIN_A}
+      LOKI_PUSH_TOKEN: ${LOKI_PUSH_TOKEN:?set COMMON_LOKI_PUSH_TOKEN in Komodo}
+    mem_limit: 96m
+    cpus: 0.5
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+    volumes:
+      - ${APPDATA_PATH:?}/fluent-bit:/var/lib/fluent-bit
+      - /var/lib/docker/containers:/var/lib/docker/containers:ro
+      - /var/log:/var/log:ro
+    configs:
+      - source: fluent_bit_config
+        target: /etc/shipper/fluent-bit.yaml
+      - source: fluent_bit_parsers
+        target: /etc/shipper/parsers.yaml
+      - source: fluent_bit_records
+        target: /etc/shipper/records.lua
+
+configs:
+  fluent_bit_config:
+    content: |
+      service:
+        flush: 1
+        log_level: warn
+        parsers_file: /etc/shipper/parsers.yaml
+        scheduler.cap: 60
+        storage.path: /var/lib/fluent-bit/buffer
+        storage.max_chunks_up: 8
+        storage.backlog.mem_limit: 8M
+
+      pipeline:
+        inputs:
+          - name: systemd
+            tag: journal
+            path: /var/log/journal
+            db: /var/lib/fluent-bit/journal.db
+            read_from_tail: true
+            systemd_filter_type: or
+            systemd_filter:
+              - _SYSTEMD_UNIT=docker.service
+              - SYSLOG_IDENTIFIER=sshd
+              - SYSLOG_IDENTIFIER=sshd-session
+              - SYSLOG_IDENTIFIER=sshd-auth
+            storage.type: filesystem
+
+          - name: tail
+            tag: docker.<container_id>
+            tag_regex: '/(?<container_id>[0-9a-f]{64})/[^/]+$$'
+            path: /var/lib/docker/containers/*/*-json.log
+            db: /var/lib/fluent-bit/docker.db
+            parser: docker
+            refresh_interval: 10
+            buffer_max_size: 256K
+            skip_long_lines: true
+            storage.type: filesystem
+
+          - name: tail
+            tag: fail2ban
+            path: /var/log/fail2ban.log
+            db: /var/lib/fluent-bit/fail2ban.db
+            storage.type: filesystem
+
+        filters:
+          - name: lua
+            match: '*'
+            script: /etc/shipper/records.lua
+            call: identify
+
+          - name: parser
+            match: '*'
+            key_name: _raw
+            parser: json
+            preserve_key: true
+            reserve_data: true
+
+          - name: lua
+            match: '*'
+            script: /etc/shipper/records.lua
+            call: shape
+
+        outputs:
+          - name: loki
+            match: '*'
+            host: $${LOKI_HOST}
+            port: 443
+            tls: true
+            tls.verify: true
+            bearer_token: $${LOKI_PUSH_TOKEN}
+            compress: gzip
+            labels: host=$${HOSTNAME}
+            label_keys: $$source,$$stack,$$service,$$site
+            drop_single_key: raw
+            retry_limit: no_limits
+            storage.total_limit_size: 512M
+
+  fluent_bit_parsers:
+    content: |
+      parsers:
+        - name: docker
+          format: json
+          time_key: time
+          time_format: '%Y-%m-%dT%H:%M:%S.%L'
+        - name: json
+          format: json
+
+  fluent_bit_records:
+    content: |
+      local SECRET_WORDS = { "token", "key", "secret", "pass", "pwd", "sig", "code", "auth", "session", "state", "ticket", "jwt" }
+      local containers = {}
+
+      local function container(id)
+        if containers[id] then return containers[id] end
+        local file = io.open("/var/lib/docker/containers/" .. id .. "/config.v2.json")
+        if not file then return {} end
+        local config = file:read("*a")
+        file:close()
+        containers[id] = {
+          stack = config:match('"com%.docker%.compose%.project":"([^"]+)"'),
+          service = config:match('"com%.docker%.compose%.service":"([^"]+)"') or config:match('"Name":"/([^"]+)"'),
+        }
+        return containers[id]
+      end
+
+      local function mask_query(uri)
+        return (uri:gsub("([?&])([^=&]+)=([^&]*)", function(separator, name, value)
+          local lower = name:lower()
+          for _, word in ipairs(SECRET_WORDS) do
+            if lower:find(word, 1, true) then value = "REDACTED" end
+          end
+          return separator .. name .. "=" .. value
+        end))
+      end
+
+      local function plain_ip(ip)
+        return ip and (ip:gsub("^::ffff:", ""))
+      end
+
+      local function first(headers, name)
+        return headers and headers[name] and headers[name][1]
+      end
+
+      local function caddy(record)
+        local request = record.request
+        local access = (record.logger or ""):find("^http%.log%.access") ~= nil
+        local uri = mask_query(request.uri or "")
+        return {
+          source = access and "caddy" or "docker",
+          site = access and (request.host or ""):lower():gsub(":%d+$$", "") or nil,
+          level = record.level,
+          event = record.msg,
+          error = record.error,
+          client_ip = plain_ip(request.client_ip),
+          country = first(request.headers, "Cf-Ipcountry"),
+          method = request.method,
+          path = uri:match("^[^?]*"),
+          uri = uri,
+          proto = request.proto,
+          status = record.status,
+          size = record.size,
+          duration = record.duration,
+          user_agent = first(request.headers, "User-Agent"),
+        }
+      end
+
+      local function haproxy(record)
+        return {
+          source = "haproxy",
+          client_ip = plain_ip(record.client_ip),
+          frontend = record.frontend,
+          backend = record.backend,
+          sni = record.sni,
+          bytes = record.bytes,
+          duration_ms = record.duration_ms,
+          termination = record.termination,
+        }
+      end
+
+      local function sshd(message)
+        local outcome
+        if message:find("^Accepted ") then
+          outcome = "accepted"
+        elseif message:find("^Received disconnect") then
+          outcome = nil
+        elseif message:find("%[preauth%]$$") or message:find("^Failed ")
+          or message:find("^Timeout before authentication") or message:find("^banner exchange") then
+          outcome = "rejected"
+        end
+        return {
+          source = "sshd",
+          message = message,
+          outcome = outcome,
+          client_ip = message:match("^.*%s([%x:%.]+) port %d+") or message:match("connection from ([%x:%.]+) to "),
+        }
+      end
+
+      local function fail2ban(message)
+        local jail, action, ip = message:match("%[([^%]]+)%] (%a*%s?[Bb]an) ([%x:%.]+)")
+        return { source = "fail2ban", message = message, jail = jail, action = action, client_ip = ip }
+      end
+
+      function identify(tag, timestamp, record)
+        if tag == "fail2ban" then
+          return 2, timestamp, { source = "fail2ban", _raw = record.log }
+        end
+        local id = tag:match("^docker%.(%x+)$$") or record.CONTAINER_ID_FULL
+        if id then
+          local owner = container(id)
+          local service = owner.service or record.CONTAINER_NAME
+          if service == "fluent-bit" then return -1, timestamp, record end
+          return 2, timestamp, { _raw = record.log or record.MESSAGE, _stack = owner.stack, _service = service }
+        end
+        if (record.SYSLOG_IDENTIFIER or ""):find("^sshd") then
+          return 2, timestamp, { source = "sshd", _raw = record.MESSAGE }
+        end
+        return -1, timestamp, record
+      end
+
+      function shape(tag, timestamp, record)
+        local message = record._raw
+        if type(message) ~= "string" then return -1, timestamp, record end
+        message = message:gsub("%s+$$", "")
+        local shaped
+        if record._service == nil then
+          shaped = record.source == "sshd" and sshd(message) or fail2ban(message)
+        elseif record._service == "caddy" and type(record.request) == "table" then
+          shaped = caddy(record)
+        elseif record._service == "haproxy" and record.frontend then
+          shaped = haproxy(record)
+        else
+          shaped = { source = "docker", message = message }
+        end
+        shaped.stack = record._stack
+        shaped.service = record._service
+        return 2, timestamp, shaped
+      end

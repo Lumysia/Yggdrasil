@@ -8,7 +8,7 @@ linked_repo = "GitHub-Yggdrasil"
 run_directory = "apps/hq-cat-services/gateway"
 additional_env_files = ["stack.env"]
 pre_deploy.command = """
-for net in shared_magpie_net shared_seafile_net shared_forgejo_net shared_remnawave_net shared_openlist_net shared_stalwart_net shared_dawarich_net; do
+for net in shared_magpie_net shared_seafile_net shared_forgejo_net shared_remnawave_net shared_openlist_net shared_stalwart_net shared_dawarich_net shared_grafana_net; do
   docker network inspect "$net" >/dev/null 2>&1 || docker network create "$net"
 done
 """
@@ -170,4 +170,44 @@ environment = """
 COMMON_DOMAIN_A=[[COMMON_DOMAIN_A]]
 COMMON_DOMAIN_AUTH=[[COMMON_DOMAIN_AUTH]]
 SECRET_KEY_BASE=[[HQCAT_SERVICES_DAWARICH_SECRET_KEY_BASE]]
+"""
+
+[[stack]]
+name = "hq-cat-services-grafana"
+tags = ["origin", "service", "deploy"]
+[stack.config]
+server = "hq-cat-services"
+auto_update = true
+linked_repo = "GitHub-Yggdrasil"
+run_directory = "apps/hq-cat-services/grafana"
+file_paths = ["compose.yaml", "provisioning.yaml"]
+additional_env_files = ["stack.env"]
+pre_deploy.command = """
+mkdir -p /data/logs/loki /data/appdata/grafana
+chown 10001:10001 /data/logs/loki
+chown 472:0 /data/appdata/grafana
+"""
+pre_deploy.shell_mode = true
+extra_args = ["--remove-orphans"]
+environment = """
+COMMON_DOMAIN_A=[[COMMON_DOMAIN_A]]
+COMMON_DOMAIN_AUTH=[[COMMON_DOMAIN_AUTH]]
+LOKI_PUSH_TOKEN=[[COMMON_LOKI_PUSH_TOKEN]]
+NTFY_URL=[[COMMON_KOMODO_NTFY_URL]]
+"""
+
+[[stack]]
+name = "hq-cat-services-fluent-bit"
+tags = ["origin", "system", "deploy"]
+[stack.config]
+server = "hq-cat-services"
+auto_update = true
+linked_repo = "GitHub-Yggdrasil"
+run_directory = "apps/common/fluent-bit"
+extra_args = ["--remove-orphans"]
+environment = """
+APPDATA_PATH=/data/appdata
+COMMON_DOMAIN_A=[[COMMON_DOMAIN_A]]
+HQ_CAT_SERVICES_TAILSCALE_IP=[[COMMON_HQ_CAT_SERVICES_TAILSCALE_IP]]
+LOKI_PUSH_TOKEN=[[COMMON_LOKI_PUSH_TOKEN]]
 """

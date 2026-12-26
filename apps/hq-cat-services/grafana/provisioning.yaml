@@ -1,0 +1,1469 @@
+configs:
+  loki_config:
+    content: |
+      auth_enabled: false
+
+      server:
+        http_listen_port: 3100
+        log_level: warn
+
+      common:
+        instance_addr: 127.0.0.1
+        path_prefix: /loki
+        replication_factor: 1
+        ring:
+          kvstore:
+            store: inmemory
+        storage:
+          filesystem:
+            chunks_directory: /loki/chunks
+            rules_directory: /loki/rules
+
+      schema_config:
+        configs:
+          - from: "2026-01-01"
+            store: tsdb
+            object_store: filesystem
+            schema: v13
+            index:
+              prefix: index_
+              period: 24h
+
+      ingester:
+        max_chunk_age: 24h
+
+      querier:
+        query_ingesters_within: 26h
+
+      compactor:
+        working_directory: /loki/compactor
+        retention_enabled: true
+        delete_request_store: filesystem
+
+      limits_config:
+        retention_period: 90d
+        max_query_length: 91d
+        max_query_series: 10000
+        reject_old_samples: false
+        volume_enabled: true
+
+      analytics:
+        reporting_enabled: false
+
+  grafana_datasources:
+    content: |
+      apiVersion: 1
+      datasources:
+        - name: Loki
+          uid: loki
+          type: loki
+          access: proxy
+          url: http://loki:3100
+          isDefault: true
+          editable: false
+
+  grafana_dashboards:
+    content: |
+      apiVersion: 1
+      providers:
+        - name: security
+          folder: Security
+          type: file
+          options:
+            path: /etc/grafana/dashboards
+
+  grafana_alerting:
+    content: |
+      apiVersion: 1
+      contactPoints:
+        - orgId: 1
+          name: ntfy
+          receivers:
+            - uid: ntfy
+              type: webhook
+              settings:
+                url: $$NTFY_URL?template=grafana
+                httpMethod: POST
+      policies:
+        - orgId: 1
+          receiver: ntfy
+          group_by: [alertname]
+          group_wait: 30s
+          group_interval: 5m
+          repeat_interval: 12h
+      groups:
+        - orgId: 1
+          name: security
+          folder: Security
+          interval: 1m
+          rules:
+            - uid: request-spike
+              title: Request spike
+              condition: C
+              for: 0s
+              noDataState: OK
+              execErrState: Error
+              annotations:
+                summary: '{{ .Labels.site }} on {{ .Labels.host }}: {{ .Values.A }} requests in 5 minutes'
+              data:
+                - refId: A
+                  queryType: instant
+                  relativeTimeRange: { from: 600, to: 0 }
+                  datasourceUid: loki
+                  model:
+                    refId: A
+                    queryType: instant
+                    expr: |-
+                      sum by (host, site) (count_over_time({source="caddy"}[5m])) > 3000
+                      unless
+                      sum by (host, site) (count_over_time({source="caddy"}[5m]))
+                        <= 5 * sum by (host, site) (count_over_time({source="caddy"}[1h] offset 5m)) / 12
+                - refId: C
+                  relativeTimeRange: { from: 600, to: 0 }
+                  datasourceUid: __expr__
+                  model:
+                    refId: C
+                    type: threshold
+                    expression: A
+                    conditions:
+                      - evaluator: { type: gt, params: [0] }
+
+            - uid: ssh-burst
+              title: SSH burst
+              condition: C
+              for: 0s
+              noDataState: OK
+              execErrState: Error
+              annotations:
+                summary: '{{ .Labels.host }}: {{ .Values.A }} rejected SSH attempts in 10 minutes'
+              data:
+                - refId: A
+                  queryType: instant
+                  relativeTimeRange: { from: 600, to: 0 }
+                  datasourceUid: loki
+                  model:
+                    refId: A
+                    queryType: instant
+                    expr: |-
+                      sum by (host) (count_over_time({source="sshd"} | json outcome | outcome="rejected" [10m])) > 200
+                - refId: C
+                  relativeTimeRange: { from: 600, to: 0 }
+                  datasourceUid: __expr__
+                  model:
+                    refId: C
+                    type: threshold
+                    expression: A
+                    conditions:
+                      - evaluator: { type: gt, params: [0] }
+
+  dashboard_web:
+    content: |
+      {
+       "uid": "web-requests",
+       "title": "Web requests",
+       "schemaVersion": 41,
+       "editable": false,
+       "time": {
+        "from": "now-24h",
+        "to": "now"
+       },
+       "refresh": "1m",
+       "templating": {
+        "list": [
+         {
+          "name": "host",
+          "type": "query",
+          "datasource": {
+           "type": "loki",
+           "uid": "loki"
+          },
+          "query": {
+           "type": 1,
+           "label": "host",
+           "stream": "{source=\"caddy\"}",
+           "refId": "host"
+          },
+          "refresh": 2,
+          "includeAll": true,
+          "multi": true,
+          "allValue": ".*",
+          "current": {
+           "text": "All",
+           "value": "$$__all"
+          }
+         },
+         {
+          "name": "site",
+          "type": "query",
+          "datasource": {
+           "type": "loki",
+           "uid": "loki"
+          },
+          "query": {
+           "type": 1,
+           "label": "site",
+           "stream": "{source=\"caddy\"}",
+           "refId": "site"
+          },
+          "refresh": 2,
+          "includeAll": true,
+          "multi": true,
+          "allValue": ".*",
+          "current": {
+           "text": "All",
+           "value": "$$__all"
+          }
+         },
+         {
+          "name": "ip",
+          "label": "Client IP (regex)",
+          "type": "textbox",
+          "query": ".*",
+          "current": {
+           "text": ".*",
+           "value": ".*"
+          }
+         }
+        ]
+       },
+       "panels": [
+        {
+         "id": 1,
+         "title": "Requests",
+         "type": "stat",
+         "datasource": {
+          "type": "loki",
+          "uid": "loki"
+         },
+         "gridPos": {
+          "x": 0,
+          "y": 0,
+          "w": 6,
+          "h": 4
+         },
+         "targets": [
+          {
+           "refId": "A",
+           "datasource": {
+            "type": "loki",
+            "uid": "loki"
+           },
+           "expr": "sum(count_over_time({source=\"caddy\", host=~\"$$host\", site=~\"$$site\"} | json client_ip, status, country, path, user_agent | client_ip=~\"$$ip\" [$$__range]))",
+           "queryType": "instant"
+          }
+         ],
+         "options": {
+          "reduceOptions": {
+           "calcs": [
+            "lastNotNull"
+           ]
+          },
+          "colorMode": "none"
+         }
+        },
+        {
+         "id": 2,
+         "title": "Client IPs",
+         "type": "stat",
+         "datasource": {
+          "type": "loki",
+          "uid": "loki"
+         },
+         "gridPos": {
+          "x": 6,
+          "y": 0,
+          "w": 6,
+          "h": 4
+         },
+         "targets": [
+          {
+           "refId": "A",
+           "datasource": {
+            "type": "loki",
+            "uid": "loki"
+           },
+           "expr": "count(sum by (client_ip) (count_over_time({source=\"caddy\", host=~\"$$host\", site=~\"$$site\"} | json client_ip, status, country, path, user_agent | client_ip=~\"$$ip\" [$$__range])))",
+           "queryType": "instant"
+          }
+         ],
+         "options": {
+          "reduceOptions": {
+           "calcs": [
+            "lastNotNull"
+           ]
+          },
+          "colorMode": "none"
+         }
+        },
+        {
+         "id": 3,
+         "title": "Blocked (401, 403, 429)",
+         "type": "stat",
+         "datasource": {
+          "type": "loki",
+          "uid": "loki"
+         },
+         "gridPos": {
+          "x": 12,
+          "y": 0,
+          "w": 6,
+          "h": 4
+         },
+         "targets": [
+          {
+           "refId": "A",
+           "datasource": {
+            "type": "loki",
+            "uid": "loki"
+           },
+           "expr": "sum(count_over_time({source=\"caddy\", host=~\"$$host\", site=~\"$$site\"} | json client_ip, status, country, path, user_agent | client_ip=~\"$$ip\" | status=~\"401|403|429\" [$$__range]))",
+           "queryType": "instant"
+          }
+         ],
+         "options": {
+          "reduceOptions": {
+           "calcs": [
+            "lastNotNull"
+           ]
+          },
+          "colorMode": "none"
+         }
+        },
+        {
+         "id": 4,
+         "title": "Server errors",
+         "type": "stat",
+         "datasource": {
+          "type": "loki",
+          "uid": "loki"
+         },
+         "gridPos": {
+          "x": 18,
+          "y": 0,
+          "w": 6,
+          "h": 4
+         },
+         "targets": [
+          {
+           "refId": "A",
+           "datasource": {
+            "type": "loki",
+            "uid": "loki"
+           },
+           "expr": "sum(count_over_time({source=\"caddy\", host=~\"$$host\", site=~\"$$site\"} | json client_ip, status, country, path, user_agent | client_ip=~\"$$ip\" | status >= 500 [$$__range]))",
+           "queryType": "instant"
+          }
+         ],
+         "options": {
+          "reduceOptions": {
+           "calcs": [
+            "lastNotNull"
+           ]
+          },
+          "colorMode": "none"
+         }
+        },
+        {
+         "id": 5,
+         "title": "Requests by site",
+         "type": "timeseries",
+         "datasource": {
+          "type": "loki",
+          "uid": "loki"
+         },
+         "gridPos": {
+          "x": 0,
+          "y": 4,
+          "w": 12,
+          "h": 8
+         },
+         "targets": [
+          {
+           "refId": "A",
+           "datasource": {
+            "type": "loki",
+            "uid": "loki"
+           },
+           "expr": "sum by (site) (count_over_time({source=\"caddy\", host=~\"$$host\", site=~\"$$site\"} | json client_ip, status, country, path, user_agent | client_ip=~\"$$ip\" [$$__auto]))",
+           "queryType": "range",
+           "legendFormat": "{{site}}"
+          }
+         ],
+         "fieldConfig": {
+          "defaults": {
+           "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 60,
+            "stacking": {
+             "mode": "normal"
+            }
+           }
+          },
+          "overrides": []
+         }
+        },
+        {
+         "id": 6,
+         "title": "Requests by status",
+         "type": "timeseries",
+         "datasource": {
+          "type": "loki",
+          "uid": "loki"
+         },
+         "gridPos": {
+          "x": 12,
+          "y": 4,
+          "w": 12,
+          "h": 8
+         },
+         "targets": [
+          {
+           "refId": "A",
+           "datasource": {
+            "type": "loki",
+            "uid": "loki"
+           },
+           "expr": "sum by (status) (count_over_time({source=\"caddy\", host=~\"$$host\", site=~\"$$site\"} | json client_ip, status, country, path, user_agent | client_ip=~\"$$ip\" [$$__auto]))",
+           "queryType": "range",
+           "legendFormat": "{{status}}"
+          }
+         ],
+         "fieldConfig": {
+          "defaults": {
+           "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 60,
+            "stacking": {
+             "mode": "normal"
+            }
+           }
+          },
+          "overrides": []
+         }
+        },
+        {
+         "id": 7,
+         "title": "Busiest clients",
+         "type": "table",
+         "datasource": {
+          "type": "loki",
+          "uid": "loki"
+         },
+         "gridPos": {
+          "x": 0,
+          "y": 12,
+          "w": 12,
+          "h": 9
+         },
+         "targets": [
+          {
+           "refId": "A",
+           "datasource": {
+            "type": "loki",
+            "uid": "loki"
+           },
+           "expr": "topk(25, sum by (client_ip, country) (count_over_time({source=\"caddy\", host=~\"$$host\", site=~\"$$site\"} | json client_ip, status, country, path, user_agent | client_ip=~\"$$ip\" [$$__range])))",
+           "queryType": "instant"
+          }
+         ],
+         "transformations": [
+          {
+           "id": "labelsToFields",
+           "options": {}
+          },
+          {
+           "id": "merge",
+           "options": {}
+          },
+          {
+           "id": "organize",
+           "options": {
+            "excludeByName": {
+             "Time": true
+            },
+            "renameByName": {
+             "Value #A": "Count"
+            }
+           }
+          },
+          {
+           "id": "sortBy",
+           "options": {
+            "sort": [
+             {
+              "field": "Count",
+              "desc": true
+             }
+            ]
+           }
+          }
+         ]
+        },
+        {
+         "id": 8,
+         "title": "Clients with the most 4xx/5xx",
+         "type": "table",
+         "datasource": {
+          "type": "loki",
+          "uid": "loki"
+         },
+         "gridPos": {
+          "x": 12,
+          "y": 12,
+          "w": 12,
+          "h": 9
+         },
+         "targets": [
+          {
+           "refId": "A",
+           "datasource": {
+            "type": "loki",
+            "uid": "loki"
+           },
+           "expr": "topk(25, sum by (client_ip, country) (count_over_time({source=\"caddy\", host=~\"$$host\", site=~\"$$site\"} | json client_ip, status, country, path, user_agent | client_ip=~\"$$ip\" | status >= 400 [$$__range])))",
+           "queryType": "instant"
+          }
+         ],
+         "transformations": [
+          {
+           "id": "labelsToFields",
+           "options": {}
+          },
+          {
+           "id": "merge",
+           "options": {}
+          },
+          {
+           "id": "organize",
+           "options": {
+            "excludeByName": {
+             "Time": true
+            },
+            "renameByName": {
+             "Value #A": "Count"
+            }
+           }
+          },
+          {
+           "id": "sortBy",
+           "options": {
+            "sort": [
+             {
+              "field": "Count",
+              "desc": true
+             }
+            ]
+           }
+          }
+         ]
+        },
+        {
+         "id": 9,
+         "title": "Most scanned paths (4xx/5xx)",
+         "type": "table",
+         "datasource": {
+          "type": "loki",
+          "uid": "loki"
+         },
+         "gridPos": {
+          "x": 0,
+          "y": 21,
+          "w": 12,
+          "h": 9
+         },
+         "targets": [
+          {
+           "refId": "A",
+           "datasource": {
+            "type": "loki",
+            "uid": "loki"
+           },
+           "expr": "topk(25, sum by (site, path) (count_over_time({source=\"caddy\", host=~\"$$host\", site=~\"$$site\"} | json client_ip, status, country, path, user_agent | client_ip=~\"$$ip\" | status >= 400 [$$__range])))",
+           "queryType": "instant"
+          }
+         ],
+         "transformations": [
+          {
+           "id": "labelsToFields",
+           "options": {}
+          },
+          {
+           "id": "merge",
+           "options": {}
+          },
+          {
+           "id": "organize",
+           "options": {
+            "excludeByName": {
+             "Time": true
+            },
+            "renameByName": {
+             "Value #A": "Count"
+            }
+           }
+          },
+          {
+           "id": "sortBy",
+           "options": {
+            "sort": [
+             {
+              "field": "Count",
+              "desc": true
+             }
+            ]
+           }
+          }
+         ]
+        },
+        {
+         "id": 10,
+         "title": "Blocked requests",
+         "type": "table",
+         "datasource": {
+          "type": "loki",
+          "uid": "loki"
+         },
+         "gridPos": {
+          "x": 12,
+          "y": 21,
+          "w": 12,
+          "h": 9
+         },
+         "targets": [
+          {
+           "refId": "A",
+           "datasource": {
+            "type": "loki",
+            "uid": "loki"
+           },
+           "expr": "topk(25, sum by (client_ip, site, status) (count_over_time({source=\"caddy\", host=~\"$$host\", site=~\"$$site\"} | json client_ip, status, country, path, user_agent | client_ip=~\"$$ip\" | status=~\"401|403|429\" [$$__range])))",
+           "queryType": "instant"
+          }
+         ],
+         "transformations": [
+          {
+           "id": "labelsToFields",
+           "options": {}
+          },
+          {
+           "id": "merge",
+           "options": {}
+          },
+          {
+           "id": "organize",
+           "options": {
+            "excludeByName": {
+             "Time": true
+            },
+            "renameByName": {
+             "Value #A": "Count"
+            }
+           }
+          },
+          {
+           "id": "sortBy",
+           "options": {
+            "sort": [
+             {
+              "field": "Count",
+              "desc": true
+             }
+            ]
+           }
+          }
+         ]
+        },
+        {
+         "id": 11,
+         "title": "Countries",
+         "type": "table",
+         "datasource": {
+          "type": "loki",
+          "uid": "loki"
+         },
+         "gridPos": {
+          "x": 0,
+          "y": 30,
+          "w": 12,
+          "h": 9
+         },
+         "targets": [
+          {
+           "refId": "A",
+           "datasource": {
+            "type": "loki",
+            "uid": "loki"
+           },
+           "expr": "topk(25, sum by (country) (count_over_time({source=\"caddy\", host=~\"$$host\", site=~\"$$site\"} | json client_ip, status, country, path, user_agent | client_ip=~\"$$ip\" [$$__range])))",
+           "queryType": "instant"
+          }
+         ],
+         "transformations": [
+          {
+           "id": "labelsToFields",
+           "options": {}
+          },
+          {
+           "id": "merge",
+           "options": {}
+          },
+          {
+           "id": "organize",
+           "options": {
+            "excludeByName": {
+             "Time": true
+            },
+            "renameByName": {
+             "Value #A": "Count"
+            }
+           }
+          },
+          {
+           "id": "sortBy",
+           "options": {
+            "sort": [
+             {
+              "field": "Count",
+              "desc": true
+             }
+            ]
+           }
+          }
+         ]
+        },
+        {
+         "id": 12,
+         "title": "User agents",
+         "type": "table",
+         "datasource": {
+          "type": "loki",
+          "uid": "loki"
+         },
+         "gridPos": {
+          "x": 12,
+          "y": 30,
+          "w": 12,
+          "h": 9
+         },
+         "targets": [
+          {
+           "refId": "A",
+           "datasource": {
+            "type": "loki",
+            "uid": "loki"
+           },
+           "expr": "topk(25, sum by (user_agent) (count_over_time({source=\"caddy\", host=~\"$$host\", site=~\"$$site\"} | json client_ip, status, country, path, user_agent | client_ip=~\"$$ip\" [$$__range])))",
+           "queryType": "instant"
+          }
+         ],
+         "transformations": [
+          {
+           "id": "labelsToFields",
+           "options": {}
+          },
+          {
+           "id": "merge",
+           "options": {}
+          },
+          {
+           "id": "organize",
+           "options": {
+            "excludeByName": {
+             "Time": true
+            },
+            "renameByName": {
+             "Value #A": "Count"
+            }
+           }
+          },
+          {
+           "id": "sortBy",
+           "options": {
+            "sort": [
+             {
+              "field": "Count",
+              "desc": true
+             }
+            ]
+           }
+          }
+         ]
+        },
+        {
+         "id": 13,
+         "title": "4xx/5xx requests",
+         "type": "logs",
+         "datasource": {
+          "type": "loki",
+          "uid": "loki"
+         },
+         "gridPos": {
+          "x": 0,
+          "y": 39,
+          "w": 24,
+          "h": 12
+         },
+         "targets": [
+          {
+           "refId": "A",
+           "datasource": {
+            "type": "loki",
+            "uid": "loki"
+           },
+           "expr": "{source=\"caddy\", host=~\"$$host\", site=~\"$$site\"} | json client_ip, status, country, path, user_agent | client_ip=~\"$$ip\" | status >= 400",
+           "queryType": "range"
+          }
+         ],
+         "options": {
+          "showTime": true,
+          "wrapLogMessage": true,
+          "enableLogDetails": true
+         }
+        }
+       ]
+      }
+
+  dashboard_ssh:
+    content: |
+      {
+       "uid": "ssh-entry",
+       "title": "SSH and entry nodes",
+       "schemaVersion": 41,
+       "editable": false,
+       "time": {
+        "from": "now-24h",
+        "to": "now"
+       },
+       "refresh": "1m",
+       "templating": {
+        "list": [
+         {
+          "name": "host",
+          "type": "query",
+          "datasource": {
+           "type": "loki",
+           "uid": "loki"
+          },
+          "query": {
+           "type": 1,
+           "label": "host",
+           "stream": "{source=~\"sshd|haproxy\"}",
+           "refId": "host"
+          },
+          "refresh": 2,
+          "includeAll": true,
+          "multi": true,
+          "allValue": ".*",
+          "current": {
+           "text": "All",
+           "value": "$$__all"
+          }
+         },
+         {
+          "name": "ip",
+          "label": "Client IP (regex)",
+          "type": "textbox",
+          "query": ".*",
+          "current": {
+           "text": ".*",
+           "value": ".*"
+          }
+         }
+        ]
+       },
+       "panels": [
+        {
+         "id": 1,
+         "title": "Rejected SSH attempts",
+         "type": "stat",
+         "datasource": {
+          "type": "loki",
+          "uid": "loki"
+         },
+         "gridPos": {
+          "x": 0,
+          "y": 0,
+          "w": 6,
+          "h": 4
+         },
+         "targets": [
+          {
+           "refId": "A",
+           "datasource": {
+            "type": "loki",
+            "uid": "loki"
+           },
+           "expr": "sum(count_over_time({source=\"sshd\", host=~\"$$host\"} | json outcome, client_ip | client_ip=~\"$$ip\" | outcome=\"rejected\" [$$__range]))",
+           "queryType": "instant"
+          }
+         ],
+         "options": {
+          "reduceOptions": {
+           "calcs": [
+            "lastNotNull"
+           ]
+          },
+          "colorMode": "none"
+         }
+        },
+        {
+         "id": 2,
+         "title": "Accepted SSH logins",
+         "type": "stat",
+         "datasource": {
+          "type": "loki",
+          "uid": "loki"
+         },
+         "gridPos": {
+          "x": 6,
+          "y": 0,
+          "w": 6,
+          "h": 4
+         },
+         "targets": [
+          {
+           "refId": "A",
+           "datasource": {
+            "type": "loki",
+            "uid": "loki"
+           },
+           "expr": "sum(count_over_time({source=\"sshd\", host=~\"$$host\"} | json outcome, client_ip | client_ip=~\"$$ip\" | outcome=\"accepted\" [$$__range]))",
+           "queryType": "instant"
+          }
+         ],
+         "options": {
+          "reduceOptions": {
+           "calcs": [
+            "lastNotNull"
+           ]
+          },
+          "colorMode": "none"
+         }
+        },
+        {
+         "id": 3,
+         "title": "fail2ban bans",
+         "type": "stat",
+         "datasource": {
+          "type": "loki",
+          "uid": "loki"
+         },
+         "gridPos": {
+          "x": 12,
+          "y": 0,
+          "w": 6,
+          "h": 4
+         },
+         "targets": [
+          {
+           "refId": "A",
+           "datasource": {
+            "type": "loki",
+            "uid": "loki"
+           },
+           "expr": "sum(count_over_time({source=\"fail2ban\", host=~\"$$host\"} | json action, client_ip, jail | action=~\"Ban|Restore Ban\" | client_ip=~\"$$ip\" [$$__range]))",
+           "queryType": "instant"
+          }
+         ],
+         "options": {
+          "reduceOptions": {
+           "calcs": [
+            "lastNotNull"
+           ]
+          },
+          "colorMode": "none"
+         }
+        },
+        {
+         "id": 4,
+         "title": "Entry node connections",
+         "type": "stat",
+         "datasource": {
+          "type": "loki",
+          "uid": "loki"
+         },
+         "gridPos": {
+          "x": 18,
+          "y": 0,
+          "w": 6,
+          "h": 4
+         },
+         "targets": [
+          {
+           "refId": "A",
+           "datasource": {
+            "type": "loki",
+            "uid": "loki"
+           },
+           "expr": "sum(count_over_time({source=\"haproxy\", host=~\"$$host\"} | json client_ip, frontend, backend, sni | client_ip=~\"$$ip\" [$$__range]))",
+           "queryType": "instant"
+          }
+         ],
+         "options": {
+          "reduceOptions": {
+           "calcs": [
+            "lastNotNull"
+           ]
+          },
+          "colorMode": "none"
+         }
+        },
+        {
+         "id": 5,
+         "title": "Rejected SSH attempts by host",
+         "type": "timeseries",
+         "datasource": {
+          "type": "loki",
+          "uid": "loki"
+         },
+         "gridPos": {
+          "x": 0,
+          "y": 4,
+          "w": 12,
+          "h": 8
+         },
+         "targets": [
+          {
+           "refId": "A",
+           "datasource": {
+            "type": "loki",
+            "uid": "loki"
+           },
+           "expr": "sum by (host) (count_over_time({source=\"sshd\", host=~\"$$host\"} | json outcome, client_ip | client_ip=~\"$$ip\" | outcome=\"rejected\" [$$__auto]))",
+           "queryType": "range",
+           "legendFormat": "{{host}}"
+          }
+         ],
+         "fieldConfig": {
+          "defaults": {
+           "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 60,
+            "stacking": {
+             "mode": "normal"
+            }
+           }
+          },
+          "overrides": []
+         }
+        },
+        {
+         "id": 6,
+         "title": "Entry node connections",
+         "type": "timeseries",
+         "datasource": {
+          "type": "loki",
+          "uid": "loki"
+         },
+         "gridPos": {
+          "x": 12,
+          "y": 4,
+          "w": 12,
+          "h": 8
+         },
+         "targets": [
+          {
+           "refId": "A",
+           "datasource": {
+            "type": "loki",
+            "uid": "loki"
+           },
+           "expr": "sum by (host, backend) (count_over_time({source=\"haproxy\", host=~\"$$host\"} | json client_ip, frontend, backend, sni | client_ip=~\"$$ip\" [$$__auto]))",
+           "queryType": "range",
+           "legendFormat": "{{host}} {{backend}}"
+          }
+         ],
+         "fieldConfig": {
+          "defaults": {
+           "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 60,
+            "stacking": {
+             "mode": "normal"
+            }
+           }
+          },
+          "overrides": []
+         }
+        },
+        {
+         "id": 7,
+         "title": "SSH: most rejected clients",
+         "type": "table",
+         "datasource": {
+          "type": "loki",
+          "uid": "loki"
+         },
+         "gridPos": {
+          "x": 0,
+          "y": 12,
+          "w": 12,
+          "h": 9
+         },
+         "targets": [
+          {
+           "refId": "A",
+           "datasource": {
+            "type": "loki",
+            "uid": "loki"
+           },
+           "expr": "topk(25, sum by (client_ip) (count_over_time({source=\"sshd\", host=~\"$$host\"} | json outcome, client_ip | client_ip=~\"$$ip\" | outcome=\"rejected\" [$$__range])))",
+           "queryType": "instant"
+          }
+         ],
+         "transformations": [
+          {
+           "id": "labelsToFields",
+           "options": {}
+          },
+          {
+           "id": "merge",
+           "options": {}
+          },
+          {
+           "id": "organize",
+           "options": {
+            "excludeByName": {
+             "Time": true
+            },
+            "renameByName": {
+             "Value #A": "Count"
+            }
+           }
+          },
+          {
+           "id": "sortBy",
+           "options": {
+            "sort": [
+             {
+              "field": "Count",
+              "desc": true
+             }
+            ]
+           }
+          }
+         ]
+        },
+        {
+         "id": 8,
+         "title": "SSH: accepted logins",
+         "type": "table",
+         "datasource": {
+          "type": "loki",
+          "uid": "loki"
+         },
+         "gridPos": {
+          "x": 12,
+          "y": 12,
+          "w": 12,
+          "h": 9
+         },
+         "targets": [
+          {
+           "refId": "A",
+           "datasource": {
+            "type": "loki",
+            "uid": "loki"
+           },
+           "expr": "topk(25, sum by (host, client_ip) (count_over_time({source=\"sshd\", host=~\"$$host\"} | json outcome, client_ip | client_ip=~\"$$ip\" | outcome=\"accepted\" [$$__range])))",
+           "queryType": "instant"
+          }
+         ],
+         "transformations": [
+          {
+           "id": "labelsToFields",
+           "options": {}
+          },
+          {
+           "id": "merge",
+           "options": {}
+          },
+          {
+           "id": "organize",
+           "options": {
+            "excludeByName": {
+             "Time": true
+            },
+            "renameByName": {
+             "Value #A": "Count"
+            }
+           }
+          },
+          {
+           "id": "sortBy",
+           "options": {
+            "sort": [
+             {
+              "field": "Count",
+              "desc": true
+             }
+            ]
+           }
+          }
+         ]
+        },
+        {
+         "id": 9,
+         "title": "fail2ban bans",
+         "type": "table",
+         "datasource": {
+          "type": "loki",
+          "uid": "loki"
+         },
+         "gridPos": {
+          "x": 0,
+          "y": 21,
+          "w": 12,
+          "h": 9
+         },
+         "targets": [
+          {
+           "refId": "A",
+           "datasource": {
+            "type": "loki",
+            "uid": "loki"
+           },
+           "expr": "topk(25, sum by (host, jail, client_ip) (count_over_time({source=\"fail2ban\", host=~\"$$host\"} | json action, client_ip, jail | action=~\"Ban|Restore Ban\" | client_ip=~\"$$ip\" [$$__range])))",
+           "queryType": "instant"
+          }
+         ],
+         "transformations": [
+          {
+           "id": "labelsToFields",
+           "options": {}
+          },
+          {
+           "id": "merge",
+           "options": {}
+          },
+          {
+           "id": "organize",
+           "options": {
+            "excludeByName": {
+             "Time": true
+            },
+            "renameByName": {
+             "Value #A": "Count"
+            }
+           }
+          },
+          {
+           "id": "sortBy",
+           "options": {
+            "sort": [
+             {
+              "field": "Count",
+              "desc": true
+             }
+            ]
+           }
+          }
+         ]
+        },
+        {
+         "id": 10,
+         "title": "Entry nodes: busiest clients",
+         "type": "table",
+         "datasource": {
+          "type": "loki",
+          "uid": "loki"
+         },
+         "gridPos": {
+          "x": 12,
+          "y": 21,
+          "w": 12,
+          "h": 9
+         },
+         "targets": [
+          {
+           "refId": "A",
+           "datasource": {
+            "type": "loki",
+            "uid": "loki"
+           },
+           "expr": "topk(25, sum by (host, client_ip) (count_over_time({source=\"haproxy\", host=~\"$$host\"} | json client_ip, frontend, backend, sni | client_ip=~\"$$ip\" [$$__range])))",
+           "queryType": "instant"
+          }
+         ],
+         "transformations": [
+          {
+           "id": "labelsToFields",
+           "options": {}
+          },
+          {
+           "id": "merge",
+           "options": {}
+          },
+          {
+           "id": "organize",
+           "options": {
+            "excludeByName": {
+             "Time": true
+            },
+            "renameByName": {
+             "Value #A": "Count"
+            }
+           }
+          },
+          {
+           "id": "sortBy",
+           "options": {
+            "sort": [
+             {
+              "field": "Count",
+              "desc": true
+             }
+            ]
+           }
+          }
+         ]
+        },
+        {
+         "id": 11,
+         "title": "Entry nodes: SNI without a route",
+         "type": "table",
+         "datasource": {
+          "type": "loki",
+          "uid": "loki"
+         },
+         "gridPos": {
+          "x": 0,
+          "y": 30,
+          "w": 12,
+          "h": 9
+         },
+         "targets": [
+          {
+           "refId": "A",
+           "datasource": {
+            "type": "loki",
+            "uid": "loki"
+           },
+           "expr": "topk(25, sum by (sni) (count_over_time({source=\"haproxy\", host=~\"$$host\"} | json client_ip, frontend, backend, sni | client_ip=~\"$$ip\" | backend=\"gateway_tls_fallback\" [$$__range])))",
+           "queryType": "instant"
+          }
+         ],
+         "transformations": [
+          {
+           "id": "labelsToFields",
+           "options": {}
+          },
+          {
+           "id": "merge",
+           "options": {}
+          },
+          {
+           "id": "organize",
+           "options": {
+            "excludeByName": {
+             "Time": true
+            },
+            "renameByName": {
+             "Value #A": "Count"
+            }
+           }
+          },
+          {
+           "id": "sortBy",
+           "options": {
+            "sort": [
+             {
+              "field": "Count",
+              "desc": true
+             }
+            ]
+           }
+          }
+         ]
+        },
+        {
+         "id": 12,
+         "title": "Entry nodes: clients on plain HTTP",
+         "type": "table",
+         "datasource": {
+          "type": "loki",
+          "uid": "loki"
+         },
+         "gridPos": {
+          "x": 12,
+          "y": 30,
+          "w": 12,
+          "h": 9
+         },
+         "targets": [
+          {
+           "refId": "A",
+           "datasource": {
+            "type": "loki",
+            "uid": "loki"
+           },
+           "expr": "topk(25, sum by (client_ip) (count_over_time({source=\"haproxy\", host=~\"$$host\"} | json client_ip, frontend, backend, sni | client_ip=~\"$$ip\" | frontend=\"gateway_http\" [$$__range])))",
+           "queryType": "instant"
+          }
+         ],
+         "transformations": [
+          {
+           "id": "labelsToFields",
+           "options": {}
+          },
+          {
+           "id": "merge",
+           "options": {}
+          },
+          {
+           "id": "organize",
+           "options": {
+            "excludeByName": {
+             "Time": true
+            },
+            "renameByName": {
+             "Value #A": "Count"
+            }
+           }
+          },
+          {
+           "id": "sortBy",
+           "options": {
+            "sort": [
+             {
+              "field": "Count",
+              "desc": true
+             }
+            ]
+           }
+          }
+         ]
+        },
+        {
+         "id": 13,
+         "title": "SSH and fail2ban",
+         "type": "logs",
+         "datasource": {
+          "type": "loki",
+          "uid": "loki"
+         },
+         "gridPos": {
+          "x": 0,
+          "y": 39,
+          "w": 24,
+          "h": 12
+         },
+         "targets": [
+          {
+           "refId": "A",
+           "datasource": {
+            "type": "loki",
+            "uid": "loki"
+           },
+           "expr": "{source=~\"sshd|fail2ban\", host=~\"$$host\"} |~ \"$$ip\"",
+           "queryType": "range"
+          }
+         ],
+         "options": {
+          "showTime": true,
+          "wrapLogMessage": true,
+          "enableLogDetails": true
+         }
+        }
+       ]
+      }

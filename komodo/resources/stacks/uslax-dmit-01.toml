@@ -17,6 +17,7 @@ extra_args = ["--remove-orphans"]
 environment = """
 COMMON_DOMAIN_B=[[COMMON_DOMAIN_B]]
 COMMON_ENTRY_GATEWAY_TLS_ROUTES=[[COMMON_ENTRY_GATEWAY_TLS_ROUTES]]
+HQ_CAT_SERVICES_TAILSCALE_IP=[[COMMON_HQ_CAT_SERVICES_TAILSCALE_IP]]
 """
 
 [[stack]]
@@ -31,4 +32,20 @@ additional_env_files = ["stack.env"]
 extra_args = ["--remove-orphans"]
 environment = """
 REMNANODE_SECRET_KEY=[[USLAX_DMIT_01_REMNANODE_SECRET_KEY]]
+"""
+
+[[stack]]
+name = "uslax-dmit-01-fluent-bit"
+tags = ["edge", "system", "deploy"]
+[stack.config]
+server = "uslax-dmit-01"
+auto_update = true
+linked_repo = "GitHub-Yggdrasil"
+run_directory = "apps/common/fluent-bit"
+extra_args = ["--remove-orphans"]
+environment = """
+APPDATA_PATH=/root/docker
+COMMON_DOMAIN_A=[[COMMON_DOMAIN_A]]
+HQ_CAT_SERVICES_TAILSCALE_IP=[[COMMON_HQ_CAT_SERVICES_TAILSCALE_IP]]
+LOKI_PUSH_TOKEN=[[COMMON_LOKI_PUSH_TOKEN]]
 """
