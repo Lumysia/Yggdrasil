@@ -5,6 +5,13 @@ services:
     env_file:
       - stack.env
     shm_size: 512m
+    extra_hosts:
+      http-intake.logs.us5.datadoghq.com: ["0.0.0.0", "::"]
+      browser-intake-us5-datadoghq.com: ["0.0.0.0", "::"]
+      ab.chatgpt.com: ["0.0.0.0", "::"]
+      o33249.ingest.us.sentry.io: ["0.0.0.0", "::"]
+      play.googleapis.com: ["0.0.0.0", "::"]
+      dsh-otel-collector.deepseeksvc.com: ["0.0.0.0", "::"]
     environment:
       TZ: America/Toronto
       DSH_PUBLIC_URL: https://dsh.${COMMON_DOMAIN_A}/
