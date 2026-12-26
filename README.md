@@ -20,7 +20,7 @@ This README describes how the repository is organized and operated. It does not 
 
 Each machine has a NixOS configuration under `nixos/hosts/` and a matching entry in `nixos/flake.nix`. Shared behavior belongs in `nixos/modules/` (feature modules, switched on per host) and `nixos/profiles/` (the common server VM base); host directories should contain only the differences needed by that machine.
 
-Container stacks live under `apps/<host>/<stack>/`. Runtime configuration belongs in `compose.yaml`, while non-secret values belong in `stack.env`. Values that must not be committed are stored in Komodo and interpolated when a stack is deployed.
+Container stacks live under `apps/<host>/<stack>/`. A stack that is the same on every host lives once under `apps/common/<stack>/`. Runtime configuration belongs in `compose.yaml`, while non-secret values belong in `stack.env`. Values that must not be committed are stored in Komodo and interpolated when a stack is deployed.
 
 Komodo imports the declarations under `komodo/resources/`. The resource sync has deletion enabled, so removing a declaration from Git also removes that resource on the next sync. A scheduled procedure runs the sync every six hours, then deploys changed stacks carrying the `deploy` tag. Untagged stacks remain manually managed.
 
