@@ -58,7 +58,7 @@ services:
       HOMEPAGE_ALLOWED_HOSTS: www.${COMMON_DOMAIN_A}
 
   pocketid:
-    image: ghcr.io/pocket-id/pocket-id:v2
+    image: ghcr.io/pocket-id/pocket-id:v3
     restart: unless-stopped
     labels:
       caddy: ${COMMON_DOMAIN_AUTH}
