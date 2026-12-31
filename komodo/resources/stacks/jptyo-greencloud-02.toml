@@ -13,7 +13,7 @@ for net in shared_gateway_net; do
 done
 """
 pre_deploy.shell_mode = true
-extra_args = ["--remove-orphans"]
+extra_args = ["--remove-orphans", "--force-recreate"]
 environment = """
 COMMON_ENTRY_GATEWAY_TLS_ROUTES=[[COMMON_ENTRY_GATEWAY_TLS_ROUTES]]
 """
@@ -27,7 +27,7 @@ auto_update = true
 linked_repo = "GitHub-Yggdrasil"
 run_directory = "apps/jptyo-greencloud-02/remnawave-node"
 additional_env_files = ["stack.env"]
-extra_args = ["--remove-orphans"]
+extra_args = ["--remove-orphans", "--force-recreate"]
 environment = """
 REMNANODE_SECRET_KEY=[[JPTYO_GREENCLOUD_02_REMNANODE_SECRET_KEY]]
 """
