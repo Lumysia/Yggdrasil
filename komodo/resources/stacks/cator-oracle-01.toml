@@ -13,7 +13,7 @@ for net in shared_media_net shared_lunatv_net; do
 done
 """
 pre_deploy.shell_mode = true
-extra_args = ["--remove-orphans"]
+extra_args = ["--remove-orphans", "--force-recreate"]
 environment = """
 CLOUDFLARE_API_TOKEN=[[COMMON_CF_API_TOKEN]]
 COMMON_CADDY_ADMIN_EMAIL=[[COMMON_CADDY_ADMIN_EMAIL]]
@@ -33,7 +33,7 @@ auto_update = true
 linked_repo = "GitHub-Yggdrasil"
 run_directory = "apps/cator-oracle-01/runner"
 additional_env_files = ["stack.env"]
-extra_args = ["--remove-orphans"]
+extra_args = ["--remove-orphans", "--force-recreate"]
 environment = """
 FORGEJO_DOMAIN=git.[[COMMON_DOMAIN_A]]
 FORGEJO_RUNNER_REGISTRATION_TOKEN=[[CATOR_ORACLE_01_RUNNER_FORGEJO_REGISTRATION_TOKEN]]
@@ -48,7 +48,7 @@ auto_update = true
 linked_repo = "GitHub-Yggdrasil"
 run_directory = "apps/cator-oracle-01/remnawave-node"
 additional_env_files = ["stack.env"]
-extra_args = ["--remove-orphans"]
+extra_args = ["--remove-orphans", "--force-recreate"]
 environment = """
 REMNANODE_SECRET_KEY=[[CATOR_ORACLE_01_REMNANODE_SECRET_KEY]]
 """
@@ -67,7 +67,7 @@ mkdir -p /data/db/lunatv-kvrocks
 chown -R 999:999 /data/db/lunatv-kvrocks
 """
 pre_deploy.shell_mode = true
-extra_args = ["--remove-orphans"]
+extra_args = ["--remove-orphans", "--force-recreate"]
 environment = """
 COMMON_DOMAIN_B=[[COMMON_DOMAIN_B]]
 LUNATV_PASSWORD=[[CATOR_ORACLE_01_LUNATV_PASSWORD]]
