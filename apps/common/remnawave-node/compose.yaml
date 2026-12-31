@@ -8,6 +8,7 @@ services:
     env_file:
       - stack.env
     environment:
+      APPDATA_PATH: ${APPDATA_PATH}
       SECRET_KEY: ${REMNANODE_SECRET_KEY}
     volumes:
       - ${APPDATA_PATH}/remnanode/logs:/var/log/remnanode
